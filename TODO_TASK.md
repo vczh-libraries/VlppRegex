@@ -56,11 +56,15 @@ To verify:
 
 **suggested solution**: Preserve both formatter signatures by sharing an immutable name-to-ID lookup with rich matches. The match must retain the lookup if the regex is destroyed. Resolve each name against that match, including when the pattern and input have different encodings.
 
+Good patch, pass the regex to both `FormatRegexMatch` so you have the id for all capture names.
+
 ### Repeated anchors in one body
 
 **review comment**: The original grammar both required unique anchors and allowed multiple anchors with the same name. For `{(<$*>)-(<$*>)$,}` on anonymous captures `a,b`, those rules give either a check error or `a-a,b-b`.
 
 **suggested solution**: Allow repeated occurrences to read the same capture in each iteration. Record each distinct name once in that expansion's `_anchorNames`, including the empty name for anonymous captures.
+
+`a-a,b-b` is the correct result, anchors with the same name is allowed in the same list expansion expression.
 
 ### Escapes and literal punctuation
 
@@ -68,8 +72,14 @@ To verify:
 
 **suggested solution**: Follow `UnescapeTextForRegex` in `<VlppRegex repo>/Source/Regex/AST/RegexParser.cpp` for complete escapes. Decode `r`, `n` and `t`, copy any other escaped character literally, and reject a trailing escape prefix. Recognize `(<$` as the capture opener. Treat ordinary parentheses and a top-level `$` as text, and reject an unmatched `}` or a second separator in the same expansion.
 
+Escaping is going to follow exactly like regex expression, `/n` will be a valid escaping for LF since it is technically a literal, but things like `/d` should be explicitly rejected instead of treating it like the `d` character. So that to keep escaping align with each other.
+`$` will be only allowed to specify the separator, which makes `/$` the actual `$` character, matching with regex expression syntax.
+Characters like `()<>{}` is only allowed for replacer syntax, escaping is required when users want to say the actual `()>?{}` characters, matching with regex expression syntax.
+
 ### Source locations for semantic errors
 
 **review comment**: `CheckReplacerExpression` receives only the AST. The nodes carry neither source text nor offsets, yet `RegexReplacerException<T>` exposes both. Direct callers can also supply a hand-built tree.
 
 **suggested solution**: During parsing, retain the original text and opening offsets needed to report an offending anchor or anchorless expansion. For a direct check on a node constructed without source information, throw the same exception with empty code and position `-1`.
+
+Just pass empty and -1 to `RegexReplacerException`, it is fine.
