@@ -77,6 +77,9 @@ Helper Functions
 	///     <ul>
 	///         <li>
 	///             <b>Escaping</b> Follows the escaping of <see cref="Regex"/>. (both \ and / mean the next character is escaped)
+	///             Only escapes for literal characters are allowed. For example, /n produces LF and /d is an error.
+	///             Outside capture references, an unescaped $ is valid only between an expansion body and its separator.
+	///             Escape parentheses, angle brackets, braces, ? and $ to use them as literal text.
 	///         </li>
 	///         <li>
 	///             <b>Capturing</b>:
@@ -103,12 +106,13 @@ Helper Functions
 	/// <p>
 	///     After parsing the expression, a semantic check is performed automatically, focusing only on list expansion expressions.
 	///     This is done by calling <see cref="CheckReplacerExpression&lt;T&gt;"/>.
+	///     A semantic error raises <see cref="RegexReplacerException&lt;T&gt;"/> with empty code and position -1.
 	///     All fields in the AST begins with an underscore are filled with semantic information after the check.
 	///     If the check fails, there is no guarantee that these fields are untouched, their contents are unpredictable.
 	/// </p>
 	/// <p>
 	///     A regular replacer Expression&lt;T&gt; guides how to turn a RegexMatch_&lt;T&gt; into a string.
-	///     This is done by calling <see cref="FormatRegexMatch&lt;T&gt;"/> on a match, the function never fails.
+	///     This is done by calling <see cref="FormatRegexMatch&lt;T, TPattern&gt;"/> on a match and the regex that produced it, the function never fails.
 	///     Here is the rule.
 	///     <ul>
 	///         <li><b>literal</b>: Copy the literal string to the output.</li>
@@ -122,6 +126,7 @@ Helper Functions
 	///     There could be one or more list anchors in the body. Note that zero list anchor is not allowed.
 	///     No list anchor is allowed in the separator, but it is allowed to use list expansion expressions in the separator.
 	///     No list anchor is allowed outside of the list expension expression.
+	///     Multiple list anchors with the same name are allowed in the same list expansion expression.
 	/// </p>
 	/// <p>
 	///     If an anchor name does not exist in the match, it is treated as an empty list.

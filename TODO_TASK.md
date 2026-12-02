@@ -25,40 +25,35 @@ To verify:
 ## DETAILS
 
 - Read names with the identifier rule from `<VlppRegex repo>/Source/Regex/AST/RegexParser.cpp` (`[A-Za-z_][A-Za-z0-9_]*`). Read indices as nonnegative decimal values that fit in a `vint`. In a replacer, `(<$0>)` selects the first anonymous capture and `(<$name>)` selects capture zero in that group.
+- Use the literal escapes supported by `ParseCharSet` outside character sets in `<VlppRegex repo>/Source/Regex/AST/RegexParser.cpp`. Both prefixes accept `r`, `n`, `t` and escaped punctuation from that table. Reject character-class escapes, the wildcard escape `/.`, unknown escapes and a trailing prefix. Outside capture references, an unescaped `$` introduces one separator per expansion. Escape literal parentheses, angle brackets, braces, question marks and dollar signs.
 - Scan literal spans in `T` code units and combine adjacent ordinary and escaped text in one literal node. An empty literal represents an empty replacement. An explicitly empty separator joins the same way as an omitted separator. Reject an empty body because every expansion needs an anchor.
-- Give each of the five replacer nodes in `<VlppRegex repo>/Source/Regex/Replacer/RegexReplacerExpression.h` visitor dispatch. The checker writes `_anchorNames` from the body's own anchors on each check. A fixed-index reference does not supply an anchor. The formatter takes a const expression, so its visitor must support read-only traversal and keep iteration indices local to each expansion.
+- Give each of the five replacer nodes in `<VlppRegex repo>/Source/Regex/Replacer/RegexReplacerExpression.h` visitor dispatch. On each check, record each distinct name from the body's own anchors once in `_anchorNames`. Repeated occurrences read the same capture in each iteration. A fixed-index reference does not supply an anchor. The formatter takes a const expression, so its visitor must support read-only traversal and keep iteration indices local to each expansion.
+- Pass the regex that produced the match to both formatter overloads. Resolve named captures and anchors through `regex.CaptureNames()` in the pattern's encoding, then use the resulting ID in `match.Groups()`. An unknown name or a group that did not participate supplies an empty list.
 - Implement the string-returning `FormatRegexMatch` in terms of the buffer overload declared in `<VlppRegex repo>/Source/Regex/Replacer/RegexReplacer.h`. Its size includes the terminal zero, so even an empty result needs one element.
 
   ```cpp
-  auto bufferSize = FormatRegexMatch<T>(match, expression, nullptr);
+  auto bufferSize = FormatRegexMatch<T>(regex, match, expression, nullptr);
   Array<T> buffer(bufferSize);
   buffer[bufferSize - 1] = 0;
-  FormatRegexMatch<T>(match, expression, &buffer[0]);
+  FormatRegexMatch<T>(regex, match, expression, &buffer[0]);
   return ObjectString<T>(&buffer[0]);
   ```
 
-- Follow the header declarations and corresponding explicit instantiations in `<VlppRegex repo>/Source/Regex/RegexBase.h` and `<VlppRegex repo>/Source/Regex/RegexBase.cpp` for all four character types. Register the two implementation files and the two test files in `<VlppRegex repo>/Test/UnitTest/UnitTest/UnitTest.vcxproj` and its matching filters file.
+- Follow the header declarations and corresponding explicit instantiations in `<VlppRegex repo>/Source/Regex/RegexBase.h` and `<VlppRegex repo>/Source/Regex/RegexBase.cpp` for all four character types. Both formatter overloads support all 16 combinations of pattern and match character types. Register the two implementation files and the two test files in `<VlppRegex repo>/Test/UnitTest/UnitTest/UnitTest.vcxproj` and its matching filters file.
 
 ## VERIFICATION
 
 1. In `<VlppRegex repo>/Test/Source/TestReplacerParser.cpp`, check the AST for an empty replacement, each capture spelling, adjacent literals and references, both escape prefixes, and expansions with omitted, empty and nonempty separators. Inspect each expansion's own anchor names, including those of an expansion inside a separator. Rename an anchor and check the tree again to catch stale metadata.
-2. Give each rejection its own input and expected `RegexReplacerException<T>`. Cover an unfinished escape, malformed name or index, integer overflow, missing closing delimiters, a top-level anchor, a direct anchor in a separator, and a body whose only anchor belongs to a nested expansion. For parsed text, check the original code and zero-based offset in `T` code units, including end of input and an error after a supplementary character. Also call the checker directly on an invalid hand-built tree. Use the requested throw-site breakpoints to find gaps.
+2. Check that `/n` emits LF and `/$` emits a dollar sign. Exercise both escape prefixes with literal punctuation. Give each syntax error its own input, including `/d`, `/.`, an unknown or unfinished escape, a bare dollar or parenthesis, a second separator, a malformed name or index, integer overflow and missing closing delimiters. Check that `RegexReplacerException<T>` carries the original code and zero-based offset in `T` code units, including end of input and an error after a supplementary character.
+   For semantic errors, cover a top-level anchor, a direct anchor in a separator and a body whose only anchor belongs to a nested expansion. Assert empty code and position `-1` both when parsing invokes the checker and when checking an invalid hand-built tree directly. Use the requested throw-site breakpoints to find gaps.
 3. In `<VlppRegex repo>/Test/Source/TestReplacer.cpp`, use real matches and group input/output rows by regex and replacer. Run the three examples in the header. For the paired-list example, also check `a:d+e` and `a+b:d` both produce `[a-d]`. Cover zero iterations, fixed anonymous and named references, a missing group, an optional group that did not participate, and an index just past the last capture.
-4. With anonymous captures `a,b,c` and captures `d,e` in `name`, nesting in the body with `{(<$*>){(<$name;*>)$+}$,}` produces `ad+e,bd+e,cd+e`. Nesting in the separator with `{(<$*>)${(<$name;*>)$+}}` produces `ad+ebd+ec`. Reuse `(<$x>)` on matches from `(<x>a)` and `(<y>a)`. The expected outputs are `a` and the empty string, even though each regex has a single numeric group.
+4. With anonymous captures `a,b`, `{(<$*>)-(<$*>)$,}` produces `a-a,b-b`. Check the same behavior for repeated named anchors and verify each expansion records the name once. With anonymous captures `a,b,c` and captures `d,e` in `name`, nesting in the body with `{(<$*>){(<$name;*>)$/+}$,}` produces `ad+e,bd+e,cd+e`. Nesting in the separator with `{(<$*>)${(<$name;*>)$/+}}` produces `ad+ebd+ec`. Reuse `(<$x>)` with `(<x>a)` and `(<y>a)`, passing each regex with its own match. The expected outputs are `a` and the empty string, even though each regex has a single numeric group.
 5. Compare both formatter overloads on empty output, a supplementary character and a nested expansion. Set the last buffer element to zero before the fill call. Check that both calls return the expected text length in `T` code units plus one, that the buffer contains the expected text and terminator, and that the returned string contains the same text. An empty result must measure one unit and return an empty string.
-6. Link and call parse, check and both formatter overloads for all four character types. Include a regex whose pattern encoding differs from its match encoding. Build Debug x64 and run the unit tests as specified in `<VlppRegex repo>/Project.md`. Confirm both new test files ran and check the Debug leak report.
+6. Link and call parse and check for all four character types, and both formatter overloads for each pattern and match character-type pairing. Use a named capture in a mixed-encoding case to exercise name lookup. Build Debug x64 and run the unit tests as specified in `<VlppRegex repo>/Project.md`. Confirm both new test files ran and check the Debug leak report.
 
 ## REVIEW COMMENTS
 
-### Named capture lookup
-
-**review comment**: Both `FormatRegexMatch` overloads in `<VlppRegex repo>/Source/Regex/Replacer/RegexReplacer.h` obtain their captures from the match. `RegexMatch_<T>::Groups()` uses integer IDs. The public name table, `Regex_<T>::CaptureNames()`, belongs to the regex that produced the match. The formatter's arguments cannot distinguish the two single-group matches in verification step 4.
-
-**suggested solution**: Preserve both formatter signatures by sharing an immutable name-to-ID lookup with rich matches. The match must retain the lookup if the regex is destroyed. Resolve each name against that match, including when the pattern and input have different encodings.
-
-Good patch, pass the regex to both `FormatRegexMatch` so you have the id for all capture names.
-
-### Repeated anchors in one body
+### Repeated anchors in one body [CLOSED]
 
 **review comment**: The original grammar both required unique anchors and allowed multiple anchors with the same name. For `{(<$*>)-(<$*>)$,}` on anonymous captures `a,b`, those rules give either a check error or `a-a,b-b`.
 
@@ -66,7 +61,7 @@ Good patch, pass the regex to both `FormatRegexMatch` so you have the id for all
 
 `a-a,b-b` is the correct result, anchors with the same name is allowed in the same list expansion expression.
 
-### Escapes and literal punctuation
+### Escapes and literal punctuation [CLOSED]
 
 **review comment**: The regex parser gives `/n` a literal value and `/d` a character-class meaning. The replacer only emits text. Its grammar also leaves plain parentheses, a top-level `$` and a second separator `$` unspecified, which affects which inputs the parser should reject.
 
@@ -76,7 +71,7 @@ Escaping is going to follow exactly like regex expression, `/n` will be a valid 
 `$` will be only allowed to specify the separator, which makes `/$` the actual `$` character, matching with regex expression syntax.
 Characters like `()<>{}` is only allowed for replacer syntax, escaping is required when users want to say the actual `()>?{}` characters, matching with regex expression syntax.
 
-### Source locations for semantic errors
+### Source locations for semantic errors [CLOSED]
 
 **review comment**: `CheckReplacerExpression` receives only the AST. The nodes carry neither source text nor offsets, yet `RegexReplacerException<T>` exposes both. Direct callers can also supply a hand-built tree.
 
