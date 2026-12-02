@@ -1,10 +1,9 @@
 # TODO
 
-## 2.0
-
-- Ensure there is no way to say a specific character in regex which does not fall in UTF-16 range (0 - 10FFFF).
-- Optimize `PureInterpretor::CharMap`, only 0 - 127 is in an array, others are in a range map.
 - Put `Regex` and `RegexLexer` to different cpp files.
+
+## RegexReplacer + RegexTokenizer upgrade
+
 - A `RegexReplacer`, which could access anonymius or named captures:
   - Use them to build a nee string
   - Join list with delimiter
@@ -21,4 +20,7 @@
   - Make it a whole token, using the ID of the prefix token
     - Since the postfix is not used in tokenizing it will not occupy an ID.
 
-## Optional
+## 2.0
+
+- Ensure there is no way to say a specific character in regex which does not fall in UTF-16 range (0 - 10FFFF).
+- Optimize `PureInterpretor::CharMap`, only 0 - 127 is in an array, others are in a range map.
