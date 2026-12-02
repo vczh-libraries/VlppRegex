@@ -151,6 +151,23 @@ Helper Functions
 			throw ArgumentException(L"Regular expression syntax error: Illegal loop expression.", L"vl::regex_internal::ParseLoop", L"input");
 		}
 
+		bool TryDecodeRegexLiteralEscape(char32_t escaped, char32_t& literal)
+		{
+			switch (escaped)
+			{
+			case U'r': literal = U'\r'; return true;
+			case U'n': literal = U'\n'; return true;
+			case U't': literal = U'\t'; return true;
+			case U'\\':case U'/':case U'(':case U')':case U'+':case U'*':case U'?':case U'|':
+			case U'{':case U'}':case U'[':case U']':case U'<':case U'>':
+			case U'^':case U'$':case U'!':case U'=':
+				literal = escaped;
+				return true;
+			default:
+				return false;
+			}
+		}
+
 		Ptr<Expression> ParseCharSet(const char32_t*& input)
 		{
 			if (!*input)
@@ -173,20 +190,6 @@ Helper Functions
 				{
 				case U'.':
 					expression->ranges.Add(CharRange(1, MaxChar32));
-					break;
-				case U'r':
-					expression->ranges.Add(CharRange(U'\r', U'\r'));
-					break;
-				case U'n':
-					expression->ranges.Add(CharRange(U'\n', U'\n'));
-					break;
-				case U't':
-					expression->ranges.Add(CharRange(U'\t', U'\t'));
-					break;
-				case U'\\':case U'/':case U'(':case U')':case U'+':case U'*':case U'?':case U'|':
-				case U'{':case U'}':case U'[':case U']':case U'<':case U'>':
-				case U'^':case U'$':case U'!':case U'=':
-					expression->ranges.Add(CharRange(*input, *input));
 					break;
 				case U'S':
 					expression->reverse = true;
@@ -217,7 +220,12 @@ Helper Functions
 					expression->ranges.Add(CharRange(U'a', U'z'));
 					break;
 				default:
-					throw ArgumentException(L"Regular expression syntax error: Illegal character escaping.", L"vl::regex_internal::ParseCharSet", L"input");
+					char32_t literal;
+					if (!TryDecodeRegexLiteralEscape(*input, literal))
+					{
+						throw ArgumentException(L"Regular expression syntax error: Illegal character escaping.", L"vl::regex_internal::ParseCharSet", L"input");
+					}
+					expression->ranges.Add(CharRange(literal, literal));
 				}
 				input++;
 				return expression;

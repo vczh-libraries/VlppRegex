@@ -18,6 +18,8 @@
 ../../Source/Regex/RegexLexer.cpp
 ../../Source/Regex/RegexPure.cpp
 ../../Source/Regex/RegexRich.cpp
+../../Source/Regex/Replacer/RegexReplacer.cpp
+../../Source/Regex/Replacer/RegexReplacerExpression.cpp
 ../Source/TestAutomaton.cpp
 ../Source/TestColorizer.cpp
 ../Source/TestExtendProc.cpp
@@ -25,6 +27,8 @@
 ../Source/TestParser.cpp
 ../Source/TestPure.cpp
 ../Source/TestRegex.cpp
+../Source/TestReplacer.cpp
+../Source/TestReplacerParser.cpp
 ../Source/TestRich.cpp
 ../Source/TestWalker.cpp
 Main.cpp

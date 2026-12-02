@@ -192,6 +192,8 @@
     <ClCompile Include="..\..\..\Source\Regex\RegexLexer.cpp" />
     <ClCompile Include="..\..\..\Source\Regex\RegexPure.cpp" />
     <ClCompile Include="..\..\..\Source\Regex\RegexRich.cpp" />
+    <ClCompile Include="..\..\..\Source\Regex\Replacer\RegexReplacer.cpp" />
+    <ClCompile Include="..\..\..\Source\Regex\Replacer\RegexReplacerExpression.cpp" />
     <ClCompile Include="..\..\Source\TestAutomaton.cpp" />
     <ClCompile Include="..\..\Source\TestColorizer.cpp" />
     <ClCompile Include="..\..\Source\TestExtendProc.cpp" />
@@ -202,6 +204,8 @@
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">false</ExcludedFromBuild>
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">false</ExcludedFromBuild>
     </ClCompile>
+    <ClCompile Include="..\..\Source\TestReplacer.cpp" />
+    <ClCompile Include="..\..\Source\TestReplacerParser.cpp" />
     <ClCompile Include="..\..\Source\TestRich.cpp" />
     <ClCompile Include="..\..\Source\TestWalker.cpp" />
     <ClCompile Include="Main.cpp" />

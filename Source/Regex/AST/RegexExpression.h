@@ -374,6 +374,7 @@ Helper Functions
 		extern Ptr<Expression>			ParseExpression(const char32_t*& input);
 		extern Ptr<RegexExpression>		ParseRegexExpression(const U32String& code);
 
+		extern bool						TryDecodeRegexLiteralEscape(char32_t escaped, char32_t& literal);
 		extern U32String				EscapeTextForRegex(const U32String& literalString);
 		extern U32String				UnescapeTextForRegex(const U32String& escapedText);
 		extern U32String				NormalizeEscapedTextForRegex(const U32String& escapedText);
