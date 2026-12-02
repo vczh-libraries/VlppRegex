@@ -185,7 +185,11 @@
     <ClCompile Include="..\..\..\Source\Regex\AST\RegexParser.cpp" />
     <ClCompile Include="..\..\..\Source\Regex\AST\RegexWriter.cpp" />
     <ClCompile Include="..\..\..\Source\Regex\Automaton\RegexAutomaton.cpp" />
-    <ClCompile Include="..\..\..\Source\Regex\Regex.cpp" />
+    <ClCompile Include="..\..\..\Source\Regex\RegexBase.cpp" />
+    <ClCompile Include="..\..\..\Source\Regex\RegexTokens.cpp" />
+    <ClCompile Include="..\..\..\Source\Regex\RegexLexerWalker.cpp" />
+    <ClCompile Include="..\..\..\Source\Regex\RegexLexerColorizer.cpp" />
+    <ClCompile Include="..\..\..\Source\Regex\RegexLexer.cpp" />
     <ClCompile Include="..\..\..\Source\Regex\RegexPure.cpp" />
     <ClCompile Include="..\..\..\Source\Regex\RegexRich.cpp" />
     <ClCompile Include="..\..\Source\TestAutomaton.cpp" />
@@ -210,6 +214,11 @@
     <ClInclude Include="..\..\..\Source\Regex\Automaton\RegexAutomaton.h" />
     <ClInclude Include="..\..\..\Source\Regex\Automaton\RegexData.h" />
     <ClInclude Include="..\..\..\Source\Regex\Regex.h" />
+    <ClInclude Include="..\..\..\Source\Regex\RegexBase.h" />
+    <ClInclude Include="..\..\..\Source\Regex\RegexTokens.h" />
+    <ClInclude Include="..\..\..\Source\Regex\RegexLexerWalker.h" />
+    <ClInclude Include="..\..\..\Source\Regex\RegexLexerColorizer.h" />
+    <ClInclude Include="..\..\..\Source\Regex\RegexLexer.h" />
     <ClInclude Include="..\..\..\Source\Regex\RegexCharReader.h" />
     <ClInclude Include="..\..\..\Source\Regex\RegexPure.h" />
     <ClInclude Include="..\..\..\Source\Regex\RegexRich.h" />

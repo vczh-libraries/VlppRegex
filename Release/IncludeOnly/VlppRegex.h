@@ -5,7 +5,6 @@ DEVELOPER: Zihan Chen(vczh)
 #include "Vlpp.h"
 #include "VlppOS.h"
 
-#include "..\..\Source\Regex\Regex.h"
 #include "..\..\Source\Regex\RegexCharReader.h"
 #include "..\..\Source\Regex\Automaton\RegexData.h"
 #include "..\..\Source\Regex\Automaton\RegexAutomaton.h"
@@ -13,3 +12,9 @@ DEVELOPER: Zihan Chen(vczh)
 #include "..\..\Source\Regex\AST\RegexWriter.h"
 #include "..\..\Source\Regex\RegexPure.h"
 #include "..\..\Source\Regex\RegexRich.h"
+#include "..\..\Source\Regex\RegexBase.h"
+#include "..\..\Source\Regex\RegexLexerWalker.h"
+#include "..\..\Source\Regex\RegexTokens.h"
+#include "..\..\Source\Regex\RegexLexerColorizer.h"
+#include "..\..\Source\Regex\RegexLexer.h"
+#include "..\..\Source\Regex\Regex.h"

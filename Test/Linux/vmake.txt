@@ -11,7 +11,11 @@
 ../../Source/Regex/AST/RegexParser.cpp
 ../../Source/Regex/AST/RegexWriter.cpp
 ../../Source/Regex/Automaton/RegexAutomaton.cpp
-../../Source/Regex/Regex.cpp
+../../Source/Regex/RegexBase.cpp
+../../Source/Regex/RegexTokens.cpp
+../../Source/Regex/RegexLexerWalker.cpp
+../../Source/Regex/RegexLexerColorizer.cpp
+../../Source/Regex/RegexLexer.cpp
 ../../Source/Regex/RegexPure.cpp
 ../../Source/Regex/RegexRich.cpp
 ../Source/TestAutomaton.cpp

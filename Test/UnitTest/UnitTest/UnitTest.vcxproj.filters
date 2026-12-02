@@ -63,7 +63,19 @@
     <ClCompile Include="..\..\Source\TestExtendProc.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
-    <ClCompile Include="..\..\..\Source\Regex\Regex.cpp">
+    <ClCompile Include="..\..\..\Source\Regex\RegexBase.cpp">
+      <Filter>Regex</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\Source\Regex\RegexTokens.cpp">
+      <Filter>Regex</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\Source\Regex\RegexLexerWalker.cpp">
+      <Filter>Regex</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\Source\Regex\RegexLexerColorizer.cpp">
+      <Filter>Regex</Filter>
+    </ClCompile>
+    <ClCompile Include="..\..\..\Source\Regex\RegexLexer.cpp">
       <Filter>Regex</Filter>
     </ClCompile>
     <ClCompile Include="..\..\..\Source\Regex\RegexPure.cpp">
@@ -123,6 +135,21 @@
       <Filter>Source Files</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\Source\Regex\Regex.h">
+      <Filter>Regex</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\Source\Regex\RegexBase.h">
+      <Filter>Regex</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\Source\Regex\RegexTokens.h">
+      <Filter>Regex</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\Source\Regex\RegexLexerWalker.h">
+      <Filter>Regex</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\Source\Regex\RegexLexerColorizer.h">
+      <Filter>Regex</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\Source\Regex\RegexLexer.h">
       <Filter>Regex</Filter>
     </ClInclude>
     <ClInclude Include="..\..\..\Source\Regex\RegexPure.h">

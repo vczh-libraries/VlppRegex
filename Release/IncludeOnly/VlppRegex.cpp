@@ -4,7 +4,6 @@ DEVELOPER: Zihan Chen(vczh)
 ***********************************************************************/
 #include "VlppRegex.h"
 
-#include "..\..\Source\Regex\Regex.cpp"
 #include "..\..\Source\Regex\RegexPure.cpp"
 #include "..\..\Source\Regex\RegexRich.cpp"
 #include "..\..\Source\Regex\AST\RegexExpression.cpp"
@@ -16,3 +15,8 @@ DEVELOPER: Zihan Chen(vczh)
 #include "..\..\Source\Regex\AST\RegexParser.cpp"
 #include "..\..\Source\Regex\AST\RegexWriter.cpp"
 #include "..\..\Source\Regex\Automaton\RegexAutomaton.cpp"
+#include "..\..\Source\Regex\RegexBase.cpp"
+#include "..\..\Source\Regex\RegexLexer.cpp"
+#include "..\..\Source\Regex\RegexLexerColorizer.cpp"
+#include "..\..\Source\Regex\RegexLexerWalker.cpp"
+#include "..\..\Source\Regex\RegexTokens.cpp"

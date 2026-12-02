@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := all
 
 CPP_TARGET=./Bin/UnitTest
-CPP_OBJECTS=./Obj/Vlpp.o ./Obj/Vlpp.Linux.o ./Obj/VlppOS.o ./Obj/VlppOS.Linux.o ./Obj/RegexExpression.o ./Obj/RegexExpression_CanTreatAsPure.o ./Obj/RegexExpression_CharSet.o ./Obj/RegexExpression_GenerateEpsilonNfa.o ./Obj/RegexExpression_HasNoExtension.o ./Obj/RegexExpression_IsEqual.o ./Obj/RegexParser.o ./Obj/RegexWriter.o ./Obj/RegexAutomaton.o ./Obj/Regex.o ./Obj/RegexPure.o ./Obj/RegexRich.o ./Obj/TestAutomaton.o ./Obj/TestColorizer.o ./Obj/TestExtendProc.o ./Obj/TestLexer.o ./Obj/TestParser.o ./Obj/TestPure.o ./Obj/TestRegex.o ./Obj/TestRich.o ./Obj/TestWalker.o ./Obj/Main.o
+CPP_OBJECTS=./Obj/Vlpp.o ./Obj/Vlpp.Linux.o ./Obj/VlppOS.o ./Obj/VlppOS.Linux.o ./Obj/RegexExpression.o ./Obj/RegexExpression_CanTreatAsPure.o ./Obj/RegexExpression_CharSet.o ./Obj/RegexExpression_GenerateEpsilonNfa.o ./Obj/RegexExpression_HasNoExtension.o ./Obj/RegexExpression_IsEqual.o ./Obj/RegexParser.o ./Obj/RegexWriter.o ./Obj/RegexAutomaton.o ./Obj/RegexBase.o ./Obj/RegexTokens.o ./Obj/RegexLexerWalker.o ./Obj/RegexLexerColorizer.o ./Obj/RegexLexer.o ./Obj/RegexPure.o ./Obj/RegexRich.o ./Obj/TestAutomaton.o ./Obj/TestColorizer.o ./Obj/TestExtendProc.o ./Obj/TestLexer.o ./Obj/TestParser.o ./Obj/TestPure.o ./Obj/TestRegex.o ./Obj/TestRich.o ./Obj/TestWalker.o ./Obj/Main.o
 
 CPP_WASM_PTHREAD_POOL_SIZE=32
 CPP_COMPILE_OPTIONS=-I ../../Import
@@ -66,7 +66,19 @@ $(CPP_TARGET):$(CPP_OBJECTS)
 ./Obj/RegexAutomaton.o: ../../Source/Regex/Automaton/RegexAutomaton.cpp
 	$(CPP_COMPILE)
 
-./Obj/Regex.o: ../../Source/Regex/Regex.cpp
+./Obj/RegexBase.o: ../../Source/Regex/RegexBase.cpp
+	$(CPP_COMPILE)
+
+./Obj/RegexTokens.o: ../../Source/Regex/RegexTokens.cpp
+	$(CPP_COMPILE)
+
+./Obj/RegexLexerWalker.o: ../../Source/Regex/RegexLexerWalker.cpp
+	$(CPP_COMPILE)
+
+./Obj/RegexLexerColorizer.o: ../../Source/Regex/RegexLexerColorizer.cpp
+	$(CPP_COMPILE)
+
+./Obj/RegexLexer.o: ../../Source/Regex/RegexLexer.cpp
 	$(CPP_COMPILE)
 
 ./Obj/RegexPure.o: ../../Source/Regex/RegexPure.cpp

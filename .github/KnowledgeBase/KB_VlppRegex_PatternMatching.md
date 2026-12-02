@@ -69,7 +69,7 @@ One of the key features of VlppRegex is its support for different UTF encodings 
 
 The VlppRegex engine has specific performance characteristics:
 
-- **DFA Compatible vs Incompatible**: Backreferences, lookahead, anchors, and lazy loops require rich mode. Captures require rich mode for detailed matches, but otherwise compatible patterns can still use DFA mode for `Test` and `TestHead` (`<VlppRegex repo>/Source/Regex/Regex.cpp`).
+- **DFA Compatible vs Incompatible**: Backreferences, lookahead, anchors, and lazy loops require rich mode. Captures require rich mode for detailed matches, but otherwise compatible patterns can still use DFA mode for `Test` and `TestHead` (`<VlppRegex repo>/Source/Regex/RegexBase.cpp`).
 - **Escaping Optimization**: Using `/` instead of `\` for escaping can improve readability in C++ code
 - **Method Selection**: Choose simpler methods like `Test` or `TestHead` when you only need boolean results
 - **Mode Inspection**: Use `IsPureMatch()` and `IsPureTest()` to check whether DFA mode is used for matching and testing
