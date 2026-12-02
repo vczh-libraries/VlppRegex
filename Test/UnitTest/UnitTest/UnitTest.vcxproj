@@ -222,6 +222,8 @@
     <ClInclude Include="..\..\..\Source\Regex\RegexCharReader.h" />
     <ClInclude Include="..\..\..\Source\Regex\RegexPure.h" />
     <ClInclude Include="..\..\..\Source\Regex\RegexRich.h" />
+    <ClInclude Include="..\..\..\Source\Regex\Replacer\RegexReplacer.h" />
+    <ClInclude Include="..\..\..\Source\Regex\Replacer\RegexReplacerExpression.h" />
     <ClInclude Include="..\..\Source\ColorizerCommon.h" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

@@ -25,6 +25,9 @@
     <Filter Include="Regex\Automaton">
       <UniqueIdentifier>{ff44cc58-53a4-4300-a9c1-94d91582eaee}</UniqueIdentifier>
     </Filter>
+    <Filter Include="Regex\Replacer">
+      <UniqueIdentifier>{97a20f8e-c0f4-49d8-b83d-ecf8efd985ee}</UniqueIdentifier>
+    </Filter>
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="..\..\Source\TestRegex.cpp">
@@ -172,6 +175,12 @@
     </ClInclude>
     <ClInclude Include="..\..\..\Source\Regex\RegexCharReader.h">
       <Filter>Regex</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\Source\Regex\Replacer\RegexReplacerExpression.h">
+      <Filter>Regex\Replacer</Filter>
+    </ClInclude>
+    <ClInclude Include="..\..\..\Source\Regex\Replacer\RegexReplacer.h">
+      <Filter>Regex\Replacer</Filter>
     </ClInclude>
   </ItemGroup>
 </Project>

@@ -11,5 +11,6 @@ Licensed under https://github.com/vczh-libraries/License
 #include "RegexLexerWalker.h"
 #include "RegexLexerColorizer.h"
 #include "RegexLexer.h"
+#include "Replacer/RegexReplacer.h"
 
 #endif
