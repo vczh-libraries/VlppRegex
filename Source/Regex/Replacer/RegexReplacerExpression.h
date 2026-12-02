@@ -79,7 +79,7 @@ Helper Functions
 	///             <b>Escaping</b> Follows the escaping of <see cref="Regex"/>. (both \ and / mean the next character is escaped)
 	///         </li>
 	///         <li>
-	///             <b>Capturing</b>: <b>(DFA incompatible)</b>
+	///             <b>Capturing</b>:
 	///             <ul>
 	///                 <li><b>(&lt;$i&gt;)</b>: Copy the i-th captured fragment, begins from 0</li>
 	///                 <li><b>(&lt;$name;i&gt;)</b>: Copy the i-th captured fragment in the named group called "name", begins from 0</li>
@@ -98,7 +98,7 @@ Helper Functions
 	///     </ul>
 	/// </p>
 	/// <p>
-	///     <see cref="SequenceExpression&lt;&gt;"/> should store a longest possible string literal to improve the performance.
+	///     <see cref="LiteralExpression&lt;T&gt;"/> should store a longest possible string literal to improve the performance.
 	/// </p>
 	/// <p>
 	///     After parsing the expression, a semantic check is performed automatically, focusing only on list expansion expressions.
@@ -122,19 +122,18 @@ Helper Functions
 	///     There could be one or more list anchors in the body. Note that zero list anchor is not allowed.
 	///     No list anchor is allowed in the separator, but it is allowed to use list expansion expressions in the separator.
 	///     No list anchor is allowed outside of the list expension expression.
-	///     List anchors are required to be unique, which means multiple list anchors with the same name are allowed.
 	/// </p>
 	/// <p>
 	///     If an anchor name does not exist in the match, it is treated as an empty list.
 	/// </p>
 	/// <p>
 	///     When there is only one anchor name in the body, the list is repeated according to the number of captured fragments in that anchor.
-	///     An input "a+b+c" with regex "(?/w+)(/+(?/w+))*" captures an anonymous list a,b,c. The replacer "/[{(&lt;*&gt;)$,}/]" produces "[a,b,c]".
-	///     An input "a+b+c" with regex "(&lt;name&gt;/w+)(/+(&lt;name&gt;/w+))*" captures an anonymous list a,b,c. The replacer "/[{(&lt;name;*&gt;)$,}/]" produces "[a,b,c]".
+	///     An input "a+b+c" with regex "(?/w+)(/+(?/w+))*" captures an anonymous list a,b,c. The replacer "/[{(&lt;$*&gt;)$,}/]" produces "[a,b,c]".
+	///     An input "a+b+c" with regex "(&lt;name&gt;/w+)(/+(&lt;name&gt;/w+))*" captures a,b,c in the named group "name". The replacer "/[{(&lt;$name;*&gt;)$,}/]" produces "[a,b,c]".
 	/// </p>
 	/// <p>
 	///     When there is multiple anchor names in the body, the size is decided by the one with the smallest number.
-	///     An input "a+b+c:d+e" with regex "(?/w+)(/+(?/w+))*:(&lt;name&gt;/w+)(/+(&lt;name&gt;/w+))*" captures an anonymous list a,b,c. The replacer "/[{(&lt;*&gt;)-(&lt;name:*&gt;)$,}/]" produces "[a-d,b-e]".
+	///     An input "a+b+c:d+e" with regex "(?/w+)(/+(?/w+))*:(&lt;name&gt;/w+)(/+(&lt;name&gt;/w+))*" captures an anonymous list a,b,c and d,e in the named group "name". The replacer "/[{(&lt;$*&gt;)-(&lt;$name;*&gt;)$,}/]" produces "[a-d,b-e]".
 	/// </p>
 	/// <p>
 	///     If an list expansion expression is used inside another list expension expression, anchor names in the inner one do not affect the outer one.
@@ -143,7 +142,7 @@ Helper Functions
 	/// </summary>
 	/// <typeparam name="T">The character type.</typeparam>
 	/// <param name="code">The code to parse</param>
-	/// <returns>The parsed AST, <see cref="RegexReplacerException"/> is raised for the first parse error.</returns>
+	/// <returns>The parsed AST, <see cref="RegexReplacerException&lt;T&gt;"/> is raised for the first parse or semantic error.</returns>
 	template<typename T>
 	Ptr<Expression<T>>				ParseReplacerExpression(const ObjectString<T>& code);
 
