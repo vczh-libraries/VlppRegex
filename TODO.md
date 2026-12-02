@@ -1,7 +1,5 @@
 # TODO
 
-- Put `Regex` and `RegexLexer` to different cpp files.
-
 ## RegexReplacer + RegexTokenizer upgrade
 
 - A `RegexReplacer`, which could access anonymius or named captures:
