@@ -114,11 +114,15 @@ Follow existing test cases in these two files to keep them neat. Existing test c
 
 **suggested solution**: Apply the one-scalar failure rule in whole-input `Parse`. For incremental coloring, color the token provisionally through each buffer and keep it open until the delimiter arrives or the caller restores the start state. Save the captured delimiter and any partial match in the colorizer state so restoring a snapshot reproduces the same result.
 
+The same below, recognizing `R"x(` would trigger the "extended" part to recognize the whole token, before doing colorization.
+
 ### Caller extension callbacks on extended tokens
 
 **review comment**: `RegexProc_<T>::extendProc` in `<VlppRegex repo>/Source/Regex/RegexTokens.h` can change the token ID and length and supply a caller-owned continuation. The trailing delimiter can also span buffers. When both extensions apply to the same opener, the task leaves the callback order and ownership of the pending token open.
 
 **suggested solution**: Let the built-in extension handle extended tokens through their closer. Call `extendProc` for ordinary token IDs and `colorizeProc` for both kinds. Store the pending delimiter in the colorizer's saved state and reserve the returned pointer and the caller's deleter for state created by the callback. Verify both kinds in one lexer with a user callback installed.
+
+User callback will be called after an extended token is completely recognized. That is the callback will see a complete raw string literal for example. It will not be given which part is the original regex and which part is the replacer.
 
 ### Scope of the public DFA walker
 
@@ -126,8 +130,15 @@ Follow existing test cases in these two files to keep them neat. Existing test c
 
 **suggested solution**: Document direct walker results as opener recognition for extended definitions. Put delimiter recognition in `Parse` and `Colorize`. Verify that the walker reports the opener while the other two entry points include the closer.
 
+This is expected. Since they are all raw string literal, they are going to share the same token id. And a replacer is binded to that token id, the "extended" part will be triggered only after a token is recognized from the DFA.
+You don't need to touch the DFA token recognizing part, the idea is that, in the automaton we treat `R"x(` the token, and once we read this token, we trigger extra "extended" part to make it longer.
+
 ### Serialization of extended definitions
 
 **review comment**: `Serialize` and the stream constructor in `<VlppRegex repo>/Source/Regex/RegexLexer.cpp` write and read only the DFA and state-to-token table. Round-tripping the proposed definition that way would silently turn a raw string into an opener-only token. Existing generated parsers embed pure lexer streams using `<VlppParser2 repo>/Source/Lexer/LexerCppGen.cpp`.
 
 **suggested solution**: Keep the existing stream representation for all-pure lexers. For extended lexers, use a distinguishable format that records the definition index, capturing opener and replacer text needed to rebuild each extension. Verify a legacy pure stream and an extended round trip with a tagged raw string and a comment.
+
+This would be an expected breaking change, no worry about `VlppParser2` and other downstream repos. Although it is non-scope here, they will need to take refresh `VlppParser2` implementation and regenerated affected code with the new `GlrParserGen`.
+For this task only fix the current repo, I would expect `Build.ps1` is going to handle the rest but you don't need to call it right away.
+No backward compatibility is required for the serialization.
