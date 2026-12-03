@@ -1,14 +1,45 @@
 `TODO_TASK.md` has completed, you need to finish the follow up tasks.
 
+## Replacer parser error coverage
+
 The first one is about verifying if `TestReplacerParser.cpp` covers all cases.
 You are going to place break points to every `throw` statement in `ParseReplacerExpression` in `RegexReplacerExpression.cpp` only.
 Run the unit test with debugger, when one break point is hit remove it.
 After finishing the unit test you can check if any break point is leaving, it means uncovered stuff. Add test cases to `TestReplacerParser.cpp` if such.
 
+### DETAILS
+
+In `<VlppRegex repo>/Source/Regex/Replacer/RegexReplacerExpression.cpp`, `ParseReplacerExpression` delegates to the parser and the semantic checker. Three source lines throw on this path. `ReplacerExpressionParser<T>::SyntaxError` handles all syntax errors. Two overloads of `CheckReplacerExpressionAlgorithm<T>::Apply` reject an expansion body without its own anchor and an anchor outside a body.
+
+### VERIFICATION
+
+1. Run the Debug x64 unit test in CDB with `/F:TestReplacerParser.cpp`. Set a source breakpoint on each of the three throws. Record the input and call stack on the first hit through `ParseReplacerExpression`, then remove that breakpoint. The same test file calls the checker directly, so the stack matters for the two semantic errors.
+2. Also break at each call to `SyntaxError` so the first syntax failure cannot mask an untested caller. The callers cover an expected delimiter, a missing index, an overflowing index, an invalid escape, an unescaped reserved character and an unexpected expansion delimiter. At the failure in `Expect`, record which of `<`, `$`, `>`, `)` and `}` was expected and keep that breakpoint until all five have been seen.
+3. For each uncovered case, add the smallest input to `<VlppRegex repo>/Test/Source/TestReplacerParser.cpp`. Check the original input and its zero-based code-unit offset for syntax errors, or empty code and position `-1` for semantic errors. Repeat the filtered run after any additions. Record the hits and confirm that zero source sites remain uncovered.
+
+## Nested list expansion
+
 The second one is about adding more test cases to `TestReplacer.cpp`.
 This is to verify nested list expansion expression.
 One list expansion may has another list expansion inside, and the outer one may share some list anchors with the inner one.
 Make test cases about this according to the specification written in `RegexReplacerExpression.h`.
+
+### DETAILS
+
+`<VlppRegex repo>/Test/Source/TestReplacer.cpp` already nests the same anonymous anchor in a body. The contract in `<VlppRegex repo>/Source/Regex/Replacer/RegexReplacerExpression.h` also covers partial overlap and nesting in a separator. Each expansion takes the shortest of its own anchor lists. Each inner evaluation starts at capture zero, and the outer body keeps its own iteration index.
+
+### VERIFICATION
+
+Use the existing `paired` and `named` patterns with `FormatCases` so both formatter overloads check the same expected text.
+
+| Pattern and input | Replacer | Expected text |
+| --- | --- | --- |
+| `paired`, `a+b+c:d+e` | `{(<$*>)={(<$*>)(<$name;*>)$,}$/+}` | `a=ad,be+b=ad,be+c=ad,be` |
+| `paired`, `a+b:c` | `{(<$*>)={(<$*>)(<$missing;*>)$,}$/+}` | `a=+b=` |
+| `named`, `d+e+f` | `{(<$name;*>)$/[{(<$name;*>)$,}/]}` | `d[d,e,f]e[d,e,f]f` |
+| `named`, `d` | `{(<$name;*>)$/[{(<$name;*>)$,}/]}` | `d` |
+
+## Lexer tokens with a trailing delimiter
 
 The third one is an enhancement to `RegexLexer_<T>`.
 Currently it accepts a list of strings, a new constructor is added, meanwhile keeping the old one, but change its implementation so that they both call a shared initialization function.
@@ -57,3 +88,46 @@ You are going to Update `TestLexer.cpp` and `TestColorizerExtended.cpp`, to use 
 - C++'s multiline comment, although it could be implemented without the new feature, but you can use `///*` and `/*//` to create the token. This test case is for testing an extended token without actually using any capturing.
 Add a few some other tokens, don't only recognize these two.
 Follow existing test cases in these two files to keep them neat. Existing test cases should require no update because we don't delete the old constructor.
+
+### DETAILS
+
+- Follow the naming in `<VlppRegex repo>/Source/Regex/RegexLexer.h`. A `RegexTokenDefinition_<T>` with two `ObjectString<T>` fields gives the requested wide spelling through the `RegexTokenDefinition` alias. Have the string-list constructor supply empty replacers to the shared initializer. Preserve definition order. Validate the merged expression with `HasNoExtension()` for a pure entry and `CanTreatAsPure()` for an extended entry. A capture-free opener with a constant closer is a valid extended entry.
+- Compile the capture regex and parse the replacer once per extended definition. The regex type in `<VlppRegex repo>/Source/Regex/RegexBase.h` is `Regex_<T>`, which deletes copy and move operations. Its optional record can hold a `Ptr<Regex_<T>>` and a `Ptr<vl::regex::regex_replacer::Expression<T>>`. In `<VlppRegex repo>/Source/Regex/Replacer/RegexReplacer.h`, `FormatRegexMatch` takes a replacer in the match's encoding. For a different input encoding, one option is to convert just the selected opener to the definition's encoding and the resulting delimiter back to the input's encoding.
+- Use the same capturing opener for DFA selection and capture extraction. For the raw-string example, `L?R"(?[^(]*)/(` captures the tag for both prefixes and `/)(<$0>)"` formats the closer. The illustrative tag class accepts whitespace and tags of any length. Any C++ delimiter restrictions belong in the test's opener pattern. For a comment, `///*` matches the literal `/*` and the replacer `/*//` emits `*/`.
+- The combined DFA selects the longest opener and breaks equal-length ties by definition order. Extract captures from a match that consumes that entire opener. A rich `MatchHead` can prefer a shorter alternative even on a buffer bounded to the opener. Search for the first literal delimiter starting immediately after the opener and include the whole delimiter in the token. A nonempty replacer that formats to an empty string closes at the end of the opener.
+- In `<VlppRegex repo>/Source/Regex/RegexTokens.cpp`, start an extension only for an accepted DFA opener. A partial opener can already produce `completeToken == false` through the related-final-state path. On complete input, a missing closer makes the first Unicode scalar at the token start unrecognized (`token == -1`). Resume at the next scalar, including when a shorter ordinary token could match at the original start. The same fallback ensures progress if an extended match would consume zero code units. Adjacent unrecognized spans can coalesce.
+- The requested `<VlppRegex repo>/Test/Source/TestColorizerExtended.cpp` will be a new test file. Use `<VlppRegex repo>/Test/Source/ColorizerCommon.h` and the callback examples in `<VlppRegex repo>/Test/Source/TestExtendProc.cpp` as references. Register the file in `<VlppRegex repo>/Test/UnitTest/UnitTest/UnitTest.vcxproj` and `<VlppRegex repo>/Test/UnitTest/UnitTest/UnitTest.vcxproj.filters`.
+
+### VERIFICATION
+
+1. Compare both constructors on pure definitions, including a longest match and an equal-length tie. Reject a capture with an empty replacer, a rich-only opener such as a lookahead with a nonempty replacer, and a malformed replacer at construction. Mix raw strings and comments with identifiers, numbers and punctuation in the positive tests.
+2. In `<VlppRegex repo>/Test/Source/TestLexer.cpp`, check enumeration and `ReadToEnd` for `R"()"`, `LR"a+(x)a")a+"7`, and a multiline body. In the `LR` example the raw token includes `)a+"` and `7` starts the next token. Two adjacent raw strings with the same tag must yield two tokens. Check token IDs, text, code-unit spans, row and column endpoints, and `completeToken`. For comments, `/**/` consumes four characters and `/*/` lacks a closer after the opener.
+3. Give the lexer ordinary tokens for `R` and for the quote. On `R"x(body` with no closer, expect an error spanning just `R`, then the quote token and normal tokenization of the remaining input. In a separate fixture with opener `(?a|ab)`, replacer `(<$0>)` and punctuation token `!`, input `ab:ab!` must produce `ab:ab` followed by `!`. Replacing the closer expression with `(<$missing>)` makes the first token just `ab`.
+4. Colorize exact-length buffers with only `colorizeProc` supplied. Exercise an opener split inside the tag and a closer split across adjacent buffers. Pass CR and LF between physical lines, save and restore the state partway through a closer, and check the color and buffer-relative span of the token following it. Run one definition encoding with `wchar_t`, `char8_t`, `char16_t` and `char32_t` inputs containing a supplementary character. Check spans in each input's code units.
+5. After implementation, build Debug x64 and run the unit tests from `<VlppRegex repo>/Project.md`. Check that the parser, formatter, lexer, colorizer and existing callback suites all ran and inspect the Debug leak report.
+
+## REVIEW COMMENTS
+
+### End of input during incremental coloring
+
+**review comment**: `Colorize` in `<VlppRegex repo>/Source/Regex/RegexLexerColorizer.h` takes a bounded buffer and emits its colors immediately. A line ending in `R"x(` looks identical whether the next line closes the token or the document ends there. The API has no end-of-document signal or way to revise a previous callback.
+
+**suggested solution**: Apply the one-scalar failure rule in whole-input `Parse`. For incremental coloring, color the token provisionally through each buffer and keep it open until the delimiter arrives or the caller restores the start state. Save the captured delimiter and any partial match in the colorizer state so restoring a snapshot reproduces the same result.
+
+### Caller extension callbacks on extended tokens
+
+**review comment**: `RegexProc_<T>::extendProc` in `<VlppRegex repo>/Source/Regex/RegexTokens.h` can change the token ID and length and supply a caller-owned continuation. The trailing delimiter can also span buffers. When both extensions apply to the same opener, the task leaves the callback order and ownership of the pending token open.
+
+**suggested solution**: Let the built-in extension handle extended tokens through their closer. Call `extendProc` for ordinary token IDs and `colorizeProc` for both kinds. Store the pending delimiter in the colorizer's saved state and reserve the returned pointer and the caller's deleter for state created by the callback. Verify both kinds in one lexer with a user callback installed.
+
+### Scope of the public DFA walker
+
+**review comment**: `Walk` and `IsClosedToken` in `<VlppRegex repo>/Source/Regex/RegexLexerWalker.h` expose the combined DFA. The state number after `R"x(` can be identical to the one after `R"y(`, although the two tokens require different closers. A caller interpreting the opener as a complete raw string would get the wrong boundary.
+
+**suggested solution**: Document direct walker results as opener recognition for extended definitions. Put delimiter recognition in `Parse` and `Colorize`. Verify that the walker reports the opener while the other two entry points include the closer.
+
+### Serialization of extended definitions
+
+**review comment**: `Serialize` and the stream constructor in `<VlppRegex repo>/Source/Regex/RegexLexer.cpp` write and read only the DFA and state-to-token table. Round-tripping the proposed definition that way would silently turn a raw string into an opener-only token. Existing generated parsers embed pure lexer streams using `<VlppParser2 repo>/Source/Lexer/LexerCppGen.cpp`.
+
+**suggested solution**: Keep the existing stream representation for all-pure lexers. For extended lexers, use a distinguishable format that records the definition index, capturing opener and replacer text needed to rebuild each extension. Verify a legacy pure stream and an extended round trip with a tagged raw string and a comment.
