@@ -144,6 +144,16 @@ TEST_FILE
 			{L"a:d",       L"a"},
 		});
 		FormatCases(anonymous, L"{(<$*>){(<$*>)$-}(<$*>)$,}", {{L"a+b", L"aa-ba,ba-bb"}});
+		FormatCases(paired, L"{(<$*>)={(<$*>)(<$name;*>)$,}$/+}", {
+			{L"a+b+c:d+e", L"a=ad,be+b=ad,be+c=ad,be"},
+		});
+		FormatCases(paired, L"{(<$*>)={(<$*>)(<$missing;*>)$,}$/+}", {
+			{L"a+b:c", L"a=+b="},
+		});
+		FormatCases(named, L"{(<$name;*>)$/[{(<$name;*>)$,}/]}", {
+			{L"d+e+f", L"d[d,e,f]e[d,e,f]f"},
+			{L"d",     L"d"},
+		});
 		FormatCases(anonymous, L"{(<$*>)}", {{L"a+b", L"ab"}});
 		FormatCases(anonymous, L"{(<$*>)$}", {{L"a+b", L"ab"}});
 	});

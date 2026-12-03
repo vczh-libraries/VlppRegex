@@ -217,6 +217,7 @@ Exercise both formatter overloads with the four specified nested expansions. Ver
 # PROPOSALS
 
 - No.1 Measure parser error coverage in the filtered test run [CONFIRMED]
+- No.2 Exercise nested expansions with shared anchors [CONFIRMED]
 
 ## No.1 Measure parser error coverage in the filtered test run
 
@@ -252,3 +253,15 @@ The tests verified empty exception code and position `-1` for both semantic fail
 | 134 | Invalid escape | `/d` | 1 |
 | 146 | Unescaped reserved character | `)` | 0 |
 | 214 | Unexpected expansion delimiter | `$` | 0 |
+
+## No.2 Exercise nested expansions with shared anchors
+
+Use different inner and outer list lengths to expose a shared iteration index. A missing inner list must leave each outer iteration intact. An expansion in the separator must restart on each use and run only between iterations.
+
+### CODE CHANGE
+
+Add four rows to the repeated and nested anchor cases in `<VlppRegex repo>/Test/Source/TestReplacer.cpp`. The existing `FormatCases` helper checks the string and buffer overloads, the measured length and the buffer boundary.
+
+### CONFIRMED
+
+Both overloads produced `a=ad,be+b=ad,be+c=ad,be`, `a=+b=`, `d[d,e,f]e[d,e,f]f` and `d`. The shorter inner capture list governed only the inner body, and nested separators restarted at the first capture. Debug x64 built with zero warnings and errors. All 329 tests in 12 files passed, and the Debug log ended at the passing totals with no leak dump.
