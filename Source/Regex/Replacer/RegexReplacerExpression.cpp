@@ -275,14 +275,14 @@ Template Instantiations
 ***********************************************************************/
 
 	template Ptr<Expression<wchar_t>>	ParseReplacerExpression<wchar_t>(const ObjectString<wchar_t>& code);
-	template void					CheckReplacerExpression<wchar_t>(Ptr<Expression<wchar_t>> expression);
+	template void						CheckReplacerExpression<wchar_t>(Ptr<Expression<wchar_t>> expression);
 
 	template Ptr<Expression<char8_t>>	ParseReplacerExpression<char8_t>(const ObjectString<char8_t>& code);
-	template void					CheckReplacerExpression<char8_t>(Ptr<Expression<char8_t>> expression);
+	template void						CheckReplacerExpression<char8_t>(Ptr<Expression<char8_t>> expression);
 
 	template Ptr<Expression<char16_t>>	ParseReplacerExpression<char16_t>(const ObjectString<char16_t>& code);
-	template void					CheckReplacerExpression<char16_t>(Ptr<Expression<char16_t>> expression);
+	template void						CheckReplacerExpression<char16_t>(Ptr<Expression<char16_t>> expression);
 
 	template Ptr<Expression<char32_t>>	ParseReplacerExpression<char32_t>(const ObjectString<char32_t>& code);
-	template void					CheckReplacerExpression<char32_t>(Ptr<Expression<char32_t>> expression);
+	template void						CheckReplacerExpression<char32_t>(Ptr<Expression<char32_t>> expression);
 }

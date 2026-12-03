@@ -139,37 +139,37 @@ FormatRegexMatch
 Template Instantiations
 ***********************************************************************/
 
-	template vint				FormatRegexMatch<wchar_t, wchar_t>(const Regex_<wchar_t>& regex, const RegexMatch_<wchar_t>& match, const Ptr<Expression<wchar_t>>& expression, wchar_t* buffer);
-	template vint				FormatRegexMatch<wchar_t, char8_t>(const Regex_<char8_t>& regex, const RegexMatch_<wchar_t>& match, const Ptr<Expression<wchar_t>>& expression, wchar_t* buffer);
-	template vint				FormatRegexMatch<wchar_t, char16_t>(const Regex_<char16_t>& regex, const RegexMatch_<wchar_t>& match, const Ptr<Expression<wchar_t>>& expression, wchar_t* buffer);
-	template vint				FormatRegexMatch<wchar_t, char32_t>(const Regex_<char32_t>& regex, const RegexMatch_<wchar_t>& match, const Ptr<Expression<wchar_t>>& expression, wchar_t* buffer);
+	template vint					FormatRegexMatch<wchar_t, wchar_t>(const Regex_<wchar_t>& regex, const RegexMatch_<wchar_t>& match, const Ptr<Expression<wchar_t>>& expression, wchar_t* buffer);
+	template vint					FormatRegexMatch<wchar_t, char8_t>(const Regex_<char8_t>& regex, const RegexMatch_<wchar_t>& match, const Ptr<Expression<wchar_t>>& expression, wchar_t* buffer);
+	template vint					FormatRegexMatch<wchar_t, char16_t>(const Regex_<char16_t>& regex, const RegexMatch_<wchar_t>& match, const Ptr<Expression<wchar_t>>& expression, wchar_t* buffer);
+	template vint					FormatRegexMatch<wchar_t, char32_t>(const Regex_<char32_t>& regex, const RegexMatch_<wchar_t>& match, const Ptr<Expression<wchar_t>>& expression, wchar_t* buffer);
 	template ObjectString<wchar_t>	FormatRegexMatch<wchar_t, wchar_t>(const Regex_<wchar_t>& regex, const RegexMatch_<wchar_t>& match, const Ptr<Expression<wchar_t>>& expression);
 	template ObjectString<wchar_t>	FormatRegexMatch<wchar_t, char8_t>(const Regex_<char8_t>& regex, const RegexMatch_<wchar_t>& match, const Ptr<Expression<wchar_t>>& expression);
 	template ObjectString<wchar_t>	FormatRegexMatch<wchar_t, char16_t>(const Regex_<char16_t>& regex, const RegexMatch_<wchar_t>& match, const Ptr<Expression<wchar_t>>& expression);
 	template ObjectString<wchar_t>	FormatRegexMatch<wchar_t, char32_t>(const Regex_<char32_t>& regex, const RegexMatch_<wchar_t>& match, const Ptr<Expression<wchar_t>>& expression);
 
-	template vint				FormatRegexMatch<char8_t, wchar_t>(const Regex_<wchar_t>& regex, const RegexMatch_<char8_t>& match, const Ptr<Expression<char8_t>>& expression, char8_t* buffer);
-	template vint				FormatRegexMatch<char8_t, char8_t>(const Regex_<char8_t>& regex, const RegexMatch_<char8_t>& match, const Ptr<Expression<char8_t>>& expression, char8_t* buffer);
-	template vint				FormatRegexMatch<char8_t, char16_t>(const Regex_<char16_t>& regex, const RegexMatch_<char8_t>& match, const Ptr<Expression<char8_t>>& expression, char8_t* buffer);
-	template vint				FormatRegexMatch<char8_t, char32_t>(const Regex_<char32_t>& regex, const RegexMatch_<char8_t>& match, const Ptr<Expression<char8_t>>& expression, char8_t* buffer);
+	template vint					FormatRegexMatch<char8_t, wchar_t>(const Regex_<wchar_t>& regex, const RegexMatch_<char8_t>& match, const Ptr<Expression<char8_t>>& expression, char8_t* buffer);
+	template vint					FormatRegexMatch<char8_t, char8_t>(const Regex_<char8_t>& regex, const RegexMatch_<char8_t>& match, const Ptr<Expression<char8_t>>& expression, char8_t* buffer);
+	template vint					FormatRegexMatch<char8_t, char16_t>(const Regex_<char16_t>& regex, const RegexMatch_<char8_t>& match, const Ptr<Expression<char8_t>>& expression, char8_t* buffer);
+	template vint					FormatRegexMatch<char8_t, char32_t>(const Regex_<char32_t>& regex, const RegexMatch_<char8_t>& match, const Ptr<Expression<char8_t>>& expression, char8_t* buffer);
 	template ObjectString<char8_t>	FormatRegexMatch<char8_t, wchar_t>(const Regex_<wchar_t>& regex, const RegexMatch_<char8_t>& match, const Ptr<Expression<char8_t>>& expression);
 	template ObjectString<char8_t>	FormatRegexMatch<char8_t, char8_t>(const Regex_<char8_t>& regex, const RegexMatch_<char8_t>& match, const Ptr<Expression<char8_t>>& expression);
 	template ObjectString<char8_t>	FormatRegexMatch<char8_t, char16_t>(const Regex_<char16_t>& regex, const RegexMatch_<char8_t>& match, const Ptr<Expression<char8_t>>& expression);
 	template ObjectString<char8_t>	FormatRegexMatch<char8_t, char32_t>(const Regex_<char32_t>& regex, const RegexMatch_<char8_t>& match, const Ptr<Expression<char8_t>>& expression);
 
-	template vint				FormatRegexMatch<char16_t, wchar_t>(const Regex_<wchar_t>& regex, const RegexMatch_<char16_t>& match, const Ptr<Expression<char16_t>>& expression, char16_t* buffer);
-	template vint				FormatRegexMatch<char16_t, char8_t>(const Regex_<char8_t>& regex, const RegexMatch_<char16_t>& match, const Ptr<Expression<char16_t>>& expression, char16_t* buffer);
-	template vint				FormatRegexMatch<char16_t, char16_t>(const Regex_<char16_t>& regex, const RegexMatch_<char16_t>& match, const Ptr<Expression<char16_t>>& expression, char16_t* buffer);
-	template vint				FormatRegexMatch<char16_t, char32_t>(const Regex_<char32_t>& regex, const RegexMatch_<char16_t>& match, const Ptr<Expression<char16_t>>& expression, char16_t* buffer);
+	template vint					FormatRegexMatch<char16_t, wchar_t>(const Regex_<wchar_t>& regex, const RegexMatch_<char16_t>& match, const Ptr<Expression<char16_t>>& expression, char16_t* buffer);
+	template vint					FormatRegexMatch<char16_t, char8_t>(const Regex_<char8_t>& regex, const RegexMatch_<char16_t>& match, const Ptr<Expression<char16_t>>& expression, char16_t* buffer);
+	template vint					FormatRegexMatch<char16_t, char16_t>(const Regex_<char16_t>& regex, const RegexMatch_<char16_t>& match, const Ptr<Expression<char16_t>>& expression, char16_t* buffer);
+	template vint					FormatRegexMatch<char16_t, char32_t>(const Regex_<char32_t>& regex, const RegexMatch_<char16_t>& match, const Ptr<Expression<char16_t>>& expression, char16_t* buffer);
 	template ObjectString<char16_t>	FormatRegexMatch<char16_t, wchar_t>(const Regex_<wchar_t>& regex, const RegexMatch_<char16_t>& match, const Ptr<Expression<char16_t>>& expression);
 	template ObjectString<char16_t>	FormatRegexMatch<char16_t, char8_t>(const Regex_<char8_t>& regex, const RegexMatch_<char16_t>& match, const Ptr<Expression<char16_t>>& expression);
 	template ObjectString<char16_t>	FormatRegexMatch<char16_t, char16_t>(const Regex_<char16_t>& regex, const RegexMatch_<char16_t>& match, const Ptr<Expression<char16_t>>& expression);
 	template ObjectString<char16_t>	FormatRegexMatch<char16_t, char32_t>(const Regex_<char32_t>& regex, const RegexMatch_<char16_t>& match, const Ptr<Expression<char16_t>>& expression);
 
-	template vint				FormatRegexMatch<char32_t, wchar_t>(const Regex_<wchar_t>& regex, const RegexMatch_<char32_t>& match, const Ptr<Expression<char32_t>>& expression, char32_t* buffer);
-	template vint				FormatRegexMatch<char32_t, char8_t>(const Regex_<char8_t>& regex, const RegexMatch_<char32_t>& match, const Ptr<Expression<char32_t>>& expression, char32_t* buffer);
-	template vint				FormatRegexMatch<char32_t, char16_t>(const Regex_<char16_t>& regex, const RegexMatch_<char32_t>& match, const Ptr<Expression<char32_t>>& expression, char32_t* buffer);
-	template vint				FormatRegexMatch<char32_t, char32_t>(const Regex_<char32_t>& regex, const RegexMatch_<char32_t>& match, const Ptr<Expression<char32_t>>& expression, char32_t* buffer);
+	template vint					FormatRegexMatch<char32_t, wchar_t>(const Regex_<wchar_t>& regex, const RegexMatch_<char32_t>& match, const Ptr<Expression<char32_t>>& expression, char32_t* buffer);
+	template vint					FormatRegexMatch<char32_t, char8_t>(const Regex_<char8_t>& regex, const RegexMatch_<char32_t>& match, const Ptr<Expression<char32_t>>& expression, char32_t* buffer);
+	template vint					FormatRegexMatch<char32_t, char16_t>(const Regex_<char16_t>& regex, const RegexMatch_<char32_t>& match, const Ptr<Expression<char32_t>>& expression, char32_t* buffer);
+	template vint					FormatRegexMatch<char32_t, char32_t>(const Regex_<char32_t>& regex, const RegexMatch_<char32_t>& match, const Ptr<Expression<char32_t>>& expression, char32_t* buffer);
 	template ObjectString<char32_t>	FormatRegexMatch<char32_t, wchar_t>(const Regex_<wchar_t>& regex, const RegexMatch_<char32_t>& match, const Ptr<Expression<char32_t>>& expression);
 	template ObjectString<char32_t>	FormatRegexMatch<char32_t, char8_t>(const Regex_<char8_t>& regex, const RegexMatch_<char32_t>& match, const Ptr<Expression<char32_t>>& expression);
 	template ObjectString<char32_t>	FormatRegexMatch<char32_t, char16_t>(const Regex_<char16_t>& regex, const RegexMatch_<char32_t>& match, const Ptr<Expression<char32_t>>& expression);
