@@ -222,32 +222,32 @@ CheckReplacerExpressionAlgorithm
 ***********************************************************************/
 
 	template<typename T>
-	class CheckReplacerExpressionAlgorithm : public ReplacerExpressionAlgorithm<T, false, List<ObjectString<T>>*>
+	class CheckReplacerExpressionAlgorithm : public ReplacerExpressionAlgorithm<T, List<ObjectString<T>>*>
 	{
 		using Names = List<ObjectString<T>>;
 
-		void Apply(LiteralExpression<T>&, Names*) override {}
-		void Apply(MatchExpression<T>&, Names*) override {}
+		void Apply(LiteralExpression<T>*, Names*) override {}
+		void Apply(MatchExpression<T>*, Names*) override {}
 
-		void Apply(ListExpansionExpression<T>& expression, Names*) override
+		void Apply(ListExpansionExpression<T>* expression, Names*) override
 		{
-			auto& names = expression._anchorNames;
+			auto& names = expression->_anchorNames;
 			names.Clear();
-			if (expression.body) this->Invoke(*expression.body.Obj(), &names);
+			if (expression->body) this->Invoke(expression->body, &names);
 			if (names.Count() == 0)
 			{
 				throw RegexReplacerException<T>(L"An expansion body needs at least one list anchor.", {}, -1);
 			}
-			if (expression.separator) this->Invoke(*expression.separator.Obj(), nullptr);
+			if (expression->separator) this->Invoke(expression->separator, nullptr);
 		}
 
-		void Apply(ListAnchorExpression<T>& expression, Names* names) override
+		void Apply(ListAnchorExpression<T>* expression, Names* names) override
 		{
 			if (!names)
 			{
 				throw RegexReplacerException<T>(L"A list anchor must occur in an expansion body.", {}, -1);
 			}
-			if (!names->Contains(expression.name)) names->Add(expression.name);
+			if (!names->Contains(expression->name)) names->Add(expression->name);
 		}
 	};
 
@@ -267,7 +267,7 @@ Helper Functions
 	void CheckReplacerExpression(Ptr<Expression<T>> expression)
 	{
 		CheckReplacerExpressionAlgorithm<T> checker;
-		checker.Invoke(*expression.Obj(), nullptr);
+		checker.Invoke(expression, nullptr);
 	}
 
 /***********************************************************************

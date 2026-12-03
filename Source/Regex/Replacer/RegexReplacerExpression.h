@@ -10,7 +10,7 @@ Licensed under https://github.com/vczh-libraries/License
 
 namespace vl::regex::regex_replacer
 {
-	template<typename T, bool ReadOnly>
+	template<typename T>
 	class IReplacerExpressionVisitor;
 
 /***********************************************************************
@@ -21,8 +21,7 @@ Regex Replacer AST
 	class Expression : public Object
 	{
 	public:
-		virtual void			Apply(IReplacerExpressionVisitor<T, false>& visitor) = 0;
-		virtual void			Apply(IReplacerExpressionVisitor<T, true>& visitor) const = 0;
+		virtual void			Apply(IReplacerExpressionVisitor<T>& visitor) = 0;
 	};
 
 	template<typename T>
@@ -32,8 +31,7 @@ Regex Replacer AST
 		Ptr<Expression<T>>		left;
 		Ptr<Expression<T>>		right;
 
-		void Apply(IReplacerExpressionVisitor<T, false>& visitor) override { visitor.Visit(*this); }
-		void Apply(IReplacerExpressionVisitor<T, true>& visitor) const override { visitor.Visit(*this); }
+		void Apply(IReplacerExpressionVisitor<T>& visitor) override { visitor.Visit(this); }
 	};
 
 	template<typename T>
@@ -42,8 +40,7 @@ Regex Replacer AST
 	public:
 		ObjectString<T>			value;		// decoded string literal
 
-		void Apply(IReplacerExpressionVisitor<T, false>& visitor) override { visitor.Visit(*this); }
-		void Apply(IReplacerExpressionVisitor<T, true>& visitor) const override { visitor.Visit(*this); }
+		void Apply(IReplacerExpressionVisitor<T>& visitor) override { visitor.Visit(this); }
 	};
 
 	template<typename T>
@@ -53,8 +50,7 @@ Regex Replacer AST
 		ObjectString<T>			name;		// capture name, empty for anonymous
 		vint					index = 0;	// the index of the captured text in the list
 
-		void Apply(IReplacerExpressionVisitor<T, false>& visitor) override { visitor.Visit(*this); }
-		void Apply(IReplacerExpressionVisitor<T, true>& visitor) const override { visitor.Visit(*this); }
+		void Apply(IReplacerExpressionVisitor<T>& visitor) override { visitor.Visit(this); }
 	};
 
 	template<typename T>
@@ -67,8 +63,7 @@ Regex Replacer AST
 
 		NameList				_anchorNames;	// used list anchor names in the body, empty for anonymous, not including list anchors that only exist in nested list expansion expressions
 
-		void Apply(IReplacerExpressionVisitor<T, false>& visitor) override { visitor.Visit(*this); }
-		void Apply(IReplacerExpressionVisitor<T, true>& visitor) const override { visitor.Visit(*this); }
+		void Apply(IReplacerExpressionVisitor<T>& visitor) override { visitor.Visit(this); }
 	};
 
 	template<typename T>
@@ -77,36 +72,28 @@ Regex Replacer AST
 	public:
 		ObjectString<T>			name;		// capture name, empty for anonymous
 
-		void Apply(IReplacerExpressionVisitor<T, false>& visitor) override { visitor.Visit(*this); }
-		void Apply(IReplacerExpressionVisitor<T, true>& visitor) const override { visitor.Visit(*this); }
+		void Apply(IReplacerExpressionVisitor<T>& visitor) override { visitor.Visit(this); }
 	};
 
 /***********************************************************************
 Visitor
 ***********************************************************************/
 
-	template<typename T, bool ReadOnly>
+	template<typename T>
 	class IReplacerExpressionVisitor : public Interface
 	{
 	public:
-		template<typename TNode>
-		using Node = std::conditional_t<ReadOnly, const TNode, TNode>;
-
-		virtual void			Visit(Node<SequenceExpression<T>>& expression) = 0;
-		virtual void			Visit(Node<LiteralExpression<T>>& expression) = 0;
-		virtual void			Visit(Node<MatchExpression<T>>& expression) = 0;
-		virtual void			Visit(Node<ListExpansionExpression<T>>& expression) = 0;
-		virtual void			Visit(Node<ListAnchorExpression<T>>& expression) = 0;
+		virtual void			Visit(SequenceExpression<T>* expression) = 0;
+		virtual void			Visit(LiteralExpression<T>* expression) = 0;
+		virtual void			Visit(MatchExpression<T>* expression) = 0;
+		virtual void			Visit(ListExpansionExpression<T>* expression) = 0;
+		virtual void			Visit(ListAnchorExpression<T>* expression) = 0;
 	};
 
-	template<typename T, bool ReadOnly, typename TArgument>
+	template<typename T, typename TArgument>
 	class ReplacerExpressionAlgorithm : public Object
 	{
-		using IVisitor = IReplacerExpressionVisitor<T, ReadOnly>;
-		template<typename TNode>
-		using Node = typename IVisitor::template Node<TNode>;
-
-		class Visitor : public IVisitor
+		class Visitor : public IReplacerExpressionVisitor<T>
 		{
 		public:
 			ReplacerExpressionAlgorithm&	algorithm;
@@ -117,30 +104,30 @@ Visitor
 			{
 			}
 
-			void Visit(Node<SequenceExpression<T>>& expression) override { algorithm.Apply(expression, argument); }
-			void Visit(Node<LiteralExpression<T>>& expression) override { algorithm.Apply(expression, argument); }
-			void Visit(Node<MatchExpression<T>>& expression) override { algorithm.Apply(expression, argument); }
-			void Visit(Node<ListExpansionExpression<T>>& expression) override { algorithm.Apply(expression, argument); }
-			void Visit(Node<ListAnchorExpression<T>>& expression) override { algorithm.Apply(expression, argument); }
+			void Visit(SequenceExpression<T>* expression) override { algorithm.Apply(expression, argument); }
+			void Visit(LiteralExpression<T>* expression) override { algorithm.Apply(expression, argument); }
+			void Visit(MatchExpression<T>* expression) override { algorithm.Apply(expression, argument); }
+			void Visit(ListExpansionExpression<T>* expression) override { algorithm.Apply(expression, argument); }
+			void Visit(ListAnchorExpression<T>* expression) override { algorithm.Apply(expression, argument); }
 		};
 
 	protected:
-		virtual void Apply(Node<SequenceExpression<T>>& expression, TArgument argument)
+		virtual void Apply(SequenceExpression<T>* expression, TArgument argument)
 		{
-			Invoke(*expression.left.Obj(), argument);
-			Invoke(*expression.right.Obj(), argument);
+			Invoke(expression->left, argument);
+			Invoke(expression->right, argument);
 		}
 
-		virtual void			Apply(Node<LiteralExpression<T>>& expression, TArgument argument) = 0;
-		virtual void			Apply(Node<MatchExpression<T>>& expression, TArgument argument) = 0;
-		virtual void			Apply(Node<ListExpansionExpression<T>>& expression, TArgument argument) = 0;
-		virtual void			Apply(Node<ListAnchorExpression<T>>& expression, TArgument argument) = 0;
+		virtual void			Apply(LiteralExpression<T>* expression, TArgument argument) = 0;
+		virtual void			Apply(MatchExpression<T>* expression, TArgument argument) = 0;
+		virtual void			Apply(ListExpansionExpression<T>* expression, TArgument argument) = 0;
+		virtual void			Apply(ListAnchorExpression<T>* expression, TArgument argument) = 0;
 
 	public:
-		void Invoke(Node<Expression<T>>& expression, TArgument argument)
+		void Invoke(const Ptr<Expression<T>>& expression, TArgument argument)
 		{
 			Visitor visitor(*this, argument);
-			expression.Apply(visitor);
+			expression->Apply(visitor);
 		}
 	};
 

@@ -10,6 +10,10 @@ comment to group code in two new cpp files like others
 
 # UPDATES
 
+## UPDATE
+
+The change is overall good, but I think IReplacerExpressionVisitor does not have to have ReadOnly, and always Visit pointers. Since we only use Ptr<Expression> so there is not readonly version anyway. That also reduces two Accept functions to one in each expression AST
+
 # TEST [CONFIRMED]
 
 Use the reviewed grammar and examples in `<VlppRegex repo>/TODO_TASK.md`. Compile callers of the declared parser, checker and both formatter overloads before implementing them to reproduce the missing definitions.
@@ -24,7 +28,8 @@ At revision `ddd51e0`, both new test files compiled. The Debug x64 linker report
 
 # PROPOSALS
 
-- No.1 Parse replacer text and evaluate checked expansions with scoped visitors [CONFIRMED]
+- No.1 Parse replacer text and evaluate checked expansions with scoped visitors [DENIED]
+- No.2 Share one pointer-based visitor between checking and formatting [CONFIRMED]
 
 ## No.1 Parse replacer text and evaluate checked expansions with scoped visitors
 
@@ -40,7 +45,9 @@ The formatter resolves each distinct named capture against the supplied regex an
 
 Registered both implementations and both tests in the Visual Studio project and its filters. Regenerated the tracked Linux source list and makefile from the project.
 
-### CONFIRMED
+### DENIED BY USER
+
+The review accepted the parser, checker and formatter behavior. It requested a simpler visitor interface because the parser returns a shared handle to a mutable expression and the child fields use the same handle type. The two visitor modes gave every concrete node a second dispatch method. Proposal 2 applies the review to the visitor design. The verification results for the original implementation follow.
 
 The Debug x64 build finished with zero warnings and errors. All 325 cases in 12 files passed, including `<VlppRegex repo>/Test/Source/TestReplacerParser.cpp` and `<VlppRegex repo>/Test/Source/TestReplacer.cpp`. The Debug log ended at the passing case total with no CRT leak dump.
 
@@ -49,3 +56,17 @@ CDB ran all 63 parser cases with one-shot breakpoints on the three exception-thr
 The three header examples produced their documented outputs. Both unequal paired lists shortened to `[a-d]`. Repeated and nested anchors, missing groups, a skipped group before a participating group, and supplementary characters produced the same output through the buffer and string overloads. Empty output measured one element.
 
 Compared the complete instantiation signatures in each header and implementation. All eight parser and checker signatures and all 32 formatter signatures have one matching declaration and definition. The explicit instantiation sections contain only functions. The four parser/checker sections and three formatter sections use the same banner delimiters as `<VlppRegex repo>/Source/Regex/RegexBase.cpp`.
+
+## No.2 Share one pointer-based visitor between checking and formatting
+
+Each replacer node in `<VlppRegex repo>/Source/Regex/Replacer/RegexReplacerExpression.h` dispatches through one `Apply` method. As in `<VlppRegex repo>/Source/Regex/AST/RegexExpression.h`, each `Visit` overload receives a raw pointer to its concrete node. The parser and child fields supply the owning expression handles. The algorithm carries the argument for each recursive call.
+
+### CODE CHANGE
+
+The checker and formatter implement the same five node-pointer overloads. Traversal and both formatter overloads take the existing `Ptr<Expression<T>>` by const reference. The tests pass the parser result directly. The task description in `<VlppRegex repo>/TODO_TASK.md` now specifies the shared visitor.
+
+### CONFIRMED
+
+The Debug x64 build completed with zero warnings and errors. All 325 tests in 12 files passed and the CRT reported no leaks. All 32 formatter instantiation declarations matched their definitions, covering the string and buffer overloads for each of the sixteen character-type pairings.
+
+In CDB, all 98 cases in the two replacer test files passed. The five concrete dispatch methods each fired a one-shot breakpoint for all four character types. The 36 parser and checker error-path breakpoints also fired, leaving the breakpoint list empty at exit.

@@ -9,7 +9,7 @@ using namespace vl::regex::regex_replacer;
 namespace TestReplacer_TestObjects
 {
 	template<typename T, typename TPattern>
-	void AssertFormat(const Regex_<TPattern>& regex, const Expression<T>& expression, const ObjectString<T>& input, const ObjectString<T>& expected)
+	void AssertFormat(const Regex_<TPattern>& regex, const Ptr<Expression<T>>& expression, const ObjectString<T>& input, const ObjectString<T>& expected)
 	{
 		auto match = regex.MatchHead(input);
 		TEST_ASSERT(match && match->Result().Value() == input);
@@ -35,7 +35,7 @@ namespace TestReplacer_TestObjects
 			{
 				TEST_CASE(WString(input) + L" -> <" + expected + L">")
 				{
-					AssertFormat(regex, *expression.Obj(), WString(input), WString(expected));
+					AssertFormat(regex, expression, WString(input), WString(expected));
 				});
 			}
 		});
@@ -59,7 +59,7 @@ namespace TestReplacer_TestObjects
 	{
 		auto expression = ParseReplacerExpression(Encode<T>(L"\U0001F680{(<$x;*>)$,}(<$x>)"));
 		CheckReplacerExpression(expression);
-		AssertFormat(regex, *expression.Obj(), Encode<T>(L"\U0001F600a"), Encode<T>(L"\U0001F680\U0001F600,a\U0001F600"));
+		AssertFormat(regex, expression, Encode<T>(L"\U0001F600a"), Encode<T>(L"\U0001F680\U0001F600,a\U0001F600"));
 	}
 
 	template<typename TPattern>
@@ -122,7 +122,7 @@ TEST_FILE
 	{
 		Regex regex(L"a");
 		auto expression = ParseReplacerExpression(WString::CopyFrom(L"a\0b/n", 5));
-		AssertFormat(regex, *expression.Obj(), WString(L"a"), WString::CopyFrom(L"a\0b\n", 4));
+		AssertFormat(regex, expression, WString(L"a"), WString::CopyFrom(L"a\0b\n", 4));
 	});
 
 	TEST_CATEGORY(L"Repeated and nested anchors")
@@ -153,8 +153,8 @@ TEST_FILE
 		auto expression = ParseReplacerExpression<wchar_t>(L"(<$x>)");
 		Regex x(L"(<x>a)");
 		Regex y(L"(<y>a)");
-		AssertFormat(x, *expression.Obj(), WString(L"a"), WString(L"a"));
-		AssertFormat(y, *expression.Obj(), WString(L"a"), WString(L""));
+		AssertFormat(x, expression, WString(L"a"), WString(L"a"));
+		AssertFormat(y, expression, WString(L"a"), WString(L""));
 	});
 
 	TEST_CATEGORY(L"Pattern and match encodings")
