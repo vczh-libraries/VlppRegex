@@ -97,9 +97,49 @@ Follow existing test cases in these two files to keep them neat. Existing test c
 - The combined DFA selects the longest opener and breaks equal-length ties by definition order. The public `Walk` and `IsClosedToken` in `<VlppRegex repo>/Source/Regex/RegexLexerWalker.h` keep their DFA semantics. In `Parse` and `Colorize`, use the winning token ID to look up the extension. Openers `R"x(` and `R"y(` share an ID, but their captures produce different closers.
 - Extract captures from a match that consumes the entire selected opener. A rich `MatchHead` can prefer a shorter alternative even on a buffer bounded to the opener. Search for the first literal delimiter starting immediately after the opener and include the whole delimiter in the token. A nonempty replacer that formats to an empty string closes at the end of the opener.
 - In `<VlppRegex repo>/Source/Regex/RegexTokens.cpp`, start an extension only for an accepted DFA opener. A partial opener can already produce `completeToken == false` through the related-final-state path. On complete input, a missing closer makes the first Unicode scalar at the token start unrecognized (`token == -1`). Resume at the next scalar, including when a shorter ordinary token could match at the original start. The same fallback ensures progress if an extended match would consume zero code units. Adjacent unrecognized spans can coalesce.
-- Finish built-in recognition before invoking user callbacks for an extended token. A related final state for a partial opener is only a hint. If supplied, `RegexProc_<T>::extendProc` in `<VlppRegex repo>/Source/Regex/RegexTokens.h` receives the completed token as one span. Its `reading` pointer starts at the opener, `RegexProcessingToken::length` includes the closer, and `completeToken` is true on entry. The callback can update the ID and length under its existing contract. Use the resulting token for enumeration or coloring.
+- Finish built-in recognition before invoking `RegexProc_<T>::extendProc` for an extended token. This callback, declared in `<VlppRegex repo>/Source/Regex/RegexTokens.h`, receives the completed token as one span. Its `reading` pointer starts at the opener, `RegexProcessingToken::length` includes the closer, and `completeToken` is true on entry. The callback can update the ID and length. During incremental coloring, `colorizeProc` can already have reported fragments from earlier buffers.
 - Update `Serialize` and the stream constructor together in `<VlppRegex repo>/Source/Regex/RegexLexer.cpp`. Alongside the DFA and state-to-token table, store the token IDs and source strings needed to rebuild the capture regex and replacer for each extended definition. The reader and writer may use a new layout for all lexers. Round-trip compatibility is required only for streams written in the new format. Downstream parser regeneration is a separate task.
 - The requested `<VlppRegex repo>/Test/Source/TestColorizerExtended.cpp` will be a new test file. Use `<VlppRegex repo>/Test/Source/ColorizerCommon.h` and the callback examples in `<VlppRegex repo>/Test/Source/TestExtendProc.cpp` as references. Register the file in `<VlppRegex repo>/Test/UnitTest/UnitTest/UnitTest.vcxproj` and `<VlppRegex repo>/Test/UnitTest/UnitTest/UnitTest.vcxproj.filters`.
+
+#### Proposed saved colorizer state
+
+These types fit inside `RegexLexerColorizer_<T>` in `<VlppRegex repo>/Source/Regex/RegexLexerColorizer.h`. All lengths count input code units of type `T`.
+
+```cpp
+class TokenFragment : public Object
+{
+public:
+    Ptr<const TokenFragment> previous;
+    ObjectString<T>          text;
+    vint                     totalLength = 0;
+};
+
+struct DelimiterSearch
+{
+    vint                     tokenId = -1;
+    ObjectString<T>          delimiter;
+    vint                     matchedPrefixLength = 0;
+};
+
+struct InternalState
+{
+    vint                      currentState = -1;
+    vint                      interTokenId = -1;
+    void*                     interTokenState = nullptr;
+    T                         readingBuffer[6] = {};
+    vint                      readingLength = 0;
+
+    Ptr<const TokenFragment>  tokenText;
+    vint                      lastFinalState = -1;
+    vint                      lastFinalLength = 0;
+    Nullable<DelimiterSearch> delimiterSearch;
+};
+```
+
+- **While reading the opener**, `currentState` advances through the existing DFA. Retain the candidate text from its start and the most recent accepting state and length when the choice can cross a buffer boundary. If a longer match is still possible at the boundary, as with `a` in `(?a|ab)`, wait for more input. Once the DFA can go no further, use the last acceptance. For a winning extended definition, recover its captures from exactly `lastFinalLength` units and feed any lookahead past that point into the delimiter search. The existing related-token hint can color an undecided fragment.
+- **While seeking the closer**, `delimiterSearch` holds the winning token ID and the formatted, nonempty delimiter. While it is present, the DFA is paused and `interTokenState` is null. An empty delimiter completes immediately. `matchedPrefixLength` counts the longest prefix of the delimiter that is also a suffix of the input read since the opener. On a mismatch, preserve any overlapping prefix. Color each pending fragment with `tokenId` and carry the search into the next call. If input stops, the search stays pending until more input arrives or the caller restores the start state. `Pass` feeds the same search when its UTF decoder completes a scalar, including CR and LF, without issuing a color callback.
+- **Saving a snapshot** copies the DFA and search positions by value. `tokenText` points to the newest immutable fragment. Each node owns a counted copy of its input slice and records the cumulative length through that slice. Linking a new node shares earlier text with the snapshot and lets the caller reuse its input buffers. Once the opener is resolved, keep that history only if `extendProc` needs the complete token. An all-pure lexer uses the existing DFA path. The `void*` returned by `Colorize` and the caller's deleter refer exclusively to callback-owned `interTokenState`.
+- **On completion**, clear the built-in search and opener checkpoint. If the token started in an earlier call and `extendProc` is installed, assemble the saved text and the available current input into one bounded buffer. Pass `start = 0`, the full token length through the closer, and `completeText = false`. The callback can consume more of the current input. Report the intersection of its resulting token span with the current buffer to `colorizeProc`, using buffer-relative offsets. Earlier fragments keep their reported colors. Release the colorizer's saved text and resume the DFA at the first unconsumed unit, or hand off to the existing caller continuation if the callback requests one.
 
 ### VERIFICATION
 
@@ -107,14 +147,21 @@ Follow existing test cases in these two files to keep them neat. Existing test c
 2. In `<VlppRegex repo>/Test/Source/TestLexer.cpp`, check enumeration and `ReadToEnd` for `R"()"`, `LR"a+(x)a")a+"7`, and a multiline body. In the `LR` example the raw token includes `)a+"` and `7` starts the next token. Two adjacent raw strings with the same tag must yield two tokens. Check token IDs, text, code-unit spans, row and column endpoints, and `completeToken`. For comments, `/**/` consumes four characters and `/*/` lacks a closer after the opener.
 3. Give the lexer ordinary tokens for `R` and for the quote. On `R"x(body` with no closer, expect an error spanning just `R`, then the quote token and normal tokenization of the remaining input. In a separate fixture with opener `(?a|ab)`, replacer `(<$0>)` and punctuation token `!`, input `ab:ab!` must produce `ab:ab` followed by `!`. Replacing the closer expression with `(<$missing>)` makes the first token just `ab`.
 4. Walk `R"x(` and `R"y(` from the start state and check that both reach a final state with the same token ID. Parse `R"x(a)x"R"y(b)x")y"` and check for two raw-string tokens. The second token includes the embedded `)x"` and ends at `)y"`.
-5. Supply only `colorizeProc` and colorize a raw string and a comment, each followed by an ordinary token. Include a token spanning a newline within one exact-length buffer. Check the reported IDs and buffer-relative spans. Use one definition encoding with `wchar_t`, `char8_t`, `char16_t` and `char32_t` inputs containing a supplementary character. Expected spans for a token split across calls depend on the incremental coloring decision below.
+5. Supply only `colorizeProc` and colorize a raw string and a comment, each followed by an ordinary token. Include a token spanning a newline within one exact-length buffer. Also split `/*text*/7` immediately before the closing slash. In the second buffer expect one unit of comment followed by one unit of number. Check IDs and buffer-relative spans using one definition encoding with `wchar_t`, `char8_t`, `char16_t` and `char32_t` inputs containing a supplementary character.
 6. Install `extendProc` for both `Parse` and single-buffer `Colorize`. On `R"x(a)x"!7`, assert one call for the raw string with its token ID, `completeToken == true`, and the eight code units `R"x(a)x"` at the start of `reading`. Have the callback change the ID and consume the following `!`. The reported token must use that ID and cover nine units, with `7` starting at offset nine. When `Parse` receives the missing-closer input in step 3, expect zero calls for the raw-string ID.
 7. Round-trip pure definitions and a mixed definition list through a fresh `MemoryStream` using the revised writer and reader. Compare token IDs and extents before and after loading for an ordinary token, two raw strings with different tags, and a comment with a constant closer.
 8. After implementation, build Debug x64 and run the unit tests from `<VlppRegex repo>/Project.md`. Check that the parser, formatter, lexer, colorizer and existing callback suites all ran and inspect the Debug leak report.
 
+#### Split-buffer cases
+
+- Supply `R"ta`, `g(body)ta`, and `g"!7` in separate calls. After the second buffer the delimiter is `)tag"` and three units (`)ta`) have matched. Save the state with `GetInternalState`, reuse the first two input buffers, and make an empty call. The final buffer triggers the first `extendProc` call for the raw string. It receives `R"tag(body)tag"` with length 15. Have it change the ID and consume a following `!` when present. The final buffer gets the new ID at offset 0 for length 3 and the number at offset 3 for length 1. Earlier buffers retain the colors already reported.
+- Restore that saved state with `SetInternalState` and instead supply `X)tag"7`. The callback must see `R"tag(body)taX)tag"`. Restore it again and repeat the original ending to verify that either continuation leaves the snapshot usable. Also split the `ab:ab!` example in step 3 just after `a` and verify that the longer opener wins.
+- Save a comment state after `/*a*`. Continuing with `*/7` must close at the slash, exercising the overlapping stars. Restore it, pass CR and LF through `Pass`, then colorize `/b*/7`. The first slash is comment text and the later `*/` closes it. Include the passed CR and LF in the text seen by `extendProc`. From the same snapshot, closing with `Pass('/')` must complete the extension without emitting a color span for the passed slash.
+- Stop after `R"x(body`, restore the initial state, and colorize `7` as the start of a new document. Expect a number token and zero raw-string calls to `extendProc`.
+
 ## REVIEW COMMENTS
 
-### End of input during incremental coloring
+### End of input during incremental coloring [CLOSED]
 
 **review comment**: `Colorize` in `<VlppRegex repo>/Source/Regex/RegexLexerColorizer.h` takes a bounded buffer and emits its colors immediately. A line ending in `R"x(` looks identical whether the next line closes the token or the document ends there. The API has no end-of-document signal or way to revise a previous callback.
 
@@ -125,6 +172,8 @@ The same below, recognizing `R"x(` would trigger the "extended" part to recogniz
 **review comment**: If one call supplies `R"x(a` and the next supplies `)x"7`, the eight-unit raw string completes in the second call. The first call's color buffer may already have been reused. In `<VlppRegex repo>/Test/Source/ColorizerCommon.h`, the callback writes offsets into the current buffer, which has only four units in the second call. Copying the token text would let `extendProc` inspect it, but would still leave no way to address the first buffer's colors. If input stops after the first call, there is also no signal that this was the final buffer.
 
 **suggested solution**: For line-at-a-time coloring, give the colorizer access to the complete source and the range being colored. It can recognize the token, run the user callback once, then report the intersection of the final span with each requested range. A smaller contract would make each supplied buffer the search limit for built-in extensions, applying the missing-closer rule at its end and requiring a multiline token to be supplied in one call. These choices give different results for the two calls above.
+
+Agreed in the follow-up review. Carry the built-in delimiter search in the saved colorizer state, color the available fragment on each call, and deliver the whole token to `extendProc` when the closer arrives. Applying a later ID change to a previously colored buffer would require the caller to repaint it. [Proposed saved colorizer state](#proposed-saved-colorizer-state)
 
 ### Caller extension callbacks on extended tokens [CLOSED]
 
