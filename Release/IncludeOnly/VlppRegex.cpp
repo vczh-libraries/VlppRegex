@@ -20,3 +20,5 @@ DEVELOPER: Zihan Chen(vczh)
 #include "..\..\Source\Regex\RegexLexerColorizer.cpp"
 #include "..\..\Source\Regex\RegexLexerWalker.cpp"
 #include "..\..\Source\Regex\RegexTokens.cpp"
+#include "..\..\Source\Regex\Replacer\RegexReplacer.cpp"
+#include "..\..\Source\Regex\Replacer\RegexReplacerExpression.cpp"
