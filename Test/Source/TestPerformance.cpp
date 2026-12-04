@@ -99,23 +99,28 @@ TEST_FILE
 	};
 	RegexLexer lexer(From(cppTokens));
 
-	TEST_CASE(L"Enumerate C++ tokens in GacUI.cpp")
+	constexpr vint passCount = 100;
+	TEST_CASE(L"Enumerate C++ tokens in GacUI.cpp " + itow(passCount) + L" times")
 	{
 		auto input = ReadGacUISource();
 		auto tokens = lexer.Parse(input);
-		auto enumerator = Ptr(tokens.CreateEnumerator());
-		vint tokenCount = 0;
-		auto before = DateTime::LocalTime();
-		while (enumerator->Next())
+		vuint64_t totalMs = 0;
+		for (vint pass = 0; pass < passCount; pass++)
 		{
-			tokenCount++;
+			auto enumerator = Ptr(tokens.CreateEnumerator());
+			vint tokenCount = 0;
+			auto before = DateTime::LocalTime();
+			while (enumerator->Next())
+			{
+				tokenCount++;
+			}
+			totalMs += DateTime::LocalTime().osMilliseconds - before.osMilliseconds;
+			TEST_ASSERT(tokenCount == 703'318);
 		}
-		auto ms = DateTime::LocalTime().osMilliseconds - before.osMilliseconds;
-		unittest::UnitTest::PrintMessage(L"Running RegexTokens on GacUI.cpp uses: " + i64tow(ms) + L" milliseconds.", unittest::UnitTest::MessageKind::Info);
-		TEST_ASSERT(tokenCount == 703'318);
+		unittest::UnitTest::PrintMessage(L"Running RegexTokens on GacUI.cpp uses: " + i64tow(totalMs) + L" milliseconds.", unittest::UnitTest::MessageKind::Info);
 	});
 
-	TEST_CASE(L"Colorize GacUI.cpp line by line")
+	TEST_CASE(L"Colorize GacUI.cpp line by line " + itow(passCount) + L" times")
 	{
 		RegexProc proc{ .colorizeProc = [](void*, vint, vint, vint) {} };
 		{
@@ -138,15 +143,19 @@ TEST_FILE
 
 		auto input = ReadGacUISource();
 		auto lines = GetLineRanges(input);
-		auto colorizer = lexer.Colorize(proc);
-		auto before = DateTime::LocalTime();
-		for (const auto& [start, length] : lines)
+		vuint64_t totalMs = 0;
+		for (vint pass = 0; pass < passCount; pass++)
 		{
-			colorizer.Colorize(start, length);
-			PassLineEnding(colorizer, start + length);
+			auto colorizer = lexer.Colorize(proc);
+			auto before = DateTime::LocalTime();
+			for (const auto& [start, length] : lines)
+			{
+				colorizer.Colorize(start, length);
+				PassLineEnding(colorizer, start + length);
+			}
+			totalMs += DateTime::LocalTime().osMilliseconds - before.osMilliseconds;
 		}
-		auto ms = DateTime::LocalTime().osMilliseconds - before.osMilliseconds;
-		unittest::UnitTest::PrintMessage(L"Running RegexLexerColorizer on GacUI.cpp uses: " + i64tow(ms) + L" milliseconds.", unittest::UnitTest::MessageKind::Info);
+		unittest::UnitTest::PrintMessage(L"Running RegexLexerColorizer on GacUI.cpp uses: " + i64tow(totalMs) + L" milliseconds.", unittest::UnitTest::MessageKind::Info);
 	});
 }
 

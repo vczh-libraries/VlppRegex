@@ -34,6 +34,10 @@ at the end tell me the time cost of all performance test in x64
 
 # UPDATES
 
+## UPDATE
+
+additionally Change the GacUI.cpp tokenizer and colonizer case to run 100 times, tell me the time cost, commit and push
+
 # TEST [CONFIRMED]
 
 Run the existing Release x64 suite and check which performance measurements appear. The requested output has two original Regex::TestHead readings and one reading each for whole-file token enumeration and line coloring. The Debug x64 run should execute only ordinary tests.
@@ -44,9 +48,12 @@ Check line ranges and terminators on the supplied five-line sample, including th
 
 Before the change, the full Release x64 run passed all 358 cases in 14 files. The only timing lines were the two original calls in `<VlppRegex repo>/Test/Source/TestRegex.cpp` at 1,901 ms and 1,744 ms.
 
+For the continuation, check 703,318 tokens on each of 100 independent passes. Verify that the colorizer starts fresh for each of its 100 traversals of the prepared line ranges. Verify the pass count and aggregate timing in the Release x64 log, and calculate the mean time per pass from each total.
+
 # PROPOSALS
 
 - No.1 Benchmark both lexer traversals on the same C++ source [CONFIRMED]
+- No.2 Run each GacUI.cpp traversal 100 times [CONFIRMED]
 
 ## No.1 Benchmark both lexer traversals on the same C++ source
 
@@ -66,7 +73,7 @@ The five sample line bodies started at offsets 0, 5, 7, 11 and 15, with lengths 
 
 Debug x64 built with zero warnings and errors and passed 357 of 357 cases in all 14 files. The log contained zero benchmark executions and no CRT leak report. During development, an incremental Release binary stopped in the existing invalid-state test. CDB located the stop in exception handling. A clean Release rebuild passed that test. The final clean Release x64 build had zero warnings and errors and passed all 360 cases in 15 files.
 
-The final Release x64 run recorded four intervals in `<VlppRegex repo>/.github/Scripts/Execute.log`.
+The original single-pass Release x64 run recorded four intervals in `<VlppRegex repo>/.github/Scripts/Execute.log`.
 
 | Measurement | Elapsed |
 | --- | ---: |
@@ -75,3 +82,24 @@ The final Release x64 run recorded four intervals in `<VlppRegex repo>/.github/S
 | RegexTokens, all 703,318 tokens | 16 ms |
 | RegexLexerColorizer, all 85,256 line bodies and their terminators | 16 ms |
 | **Total measured time** | **3,559 ms** |
+
+## No.2 Run each GacUI.cpp traversal 100 times
+
+Use the existing C++ lexer, fixture and line ranges for all repetitions. Create a new enumerator or colorizer before timing each pass so that every traversal begins at the start of the file with fresh state. Sum the elapsed milliseconds across all 100 traversals.
+
+### CODE CHANGE
+
+In `<VlppRegex repo>/Test/Source/TestPerformance.cpp`, use one repetition count for both cases and include it in their test names. Time each inner traversal with the same clock as the original benchmark. Check the token count after each timed pass and print one total per case.
+
+### CONFIRMED
+
+The Release x64 tokenizer verified 703,318 tokens on each of 100 passes, for 70,331,800 tokens in total. The colorizer processed 85,256 line bodies and their terminators per pass, for 8,525,600 line bodies. Each timer covered traversal alone. The mean is the sum of the timed intervals divided by 100.
+
+| GacUI.cpp benchmark | 100 passes | Mean per pass |
+| --- | ---: | ---: |
+| RegexTokens | 2,836 ms | 28.36 ms |
+| RegexLexerColorizer | 2,642 ms | 26.42 ms |
+
+The two GacUI.cpp measurements totaled 5,478 ms. The original Regex::TestHead case logged 1,745 ms and 1,797 ms. All four measured intervals totaled 9,020 ms.
+
+Both x64 builds finished with zero warnings and errors. Debug passed 357 of 357 cases across 14 files with zero benchmark executions and no CRT leak report. Release passed all 360 cases across 15 files and logged one total for each of the 100-pass cases.
