@@ -6,6 +6,7 @@ Licensed under https://github.com/vczh-libraries/License
 #include "RegexLexer.h"
 #include "./AST/RegexExpression.h"
 #include "RegexPure.h"
+#include <VlppOS.h>
 
 namespace vl
 {
@@ -13,8 +14,10 @@ namespace vl
 	{
 		extern void ReadInt(stream::IStream& inputStream, vint& value);
 		extern void ReadInts(stream::IStream& inputStream, vint count, vint* values);
+		extern void ReadBools(stream::IStream& inputStream, vint count, bool* values);
 		extern void WriteInt(stream::IStream& outputStream, vint value);
 		extern void WriteInts(stream::IStream& outputStream, vint count, vint* values);
+		extern void WriteBools(stream::IStream& outputStream, vint count, bool* values);
 	}
 
 	namespace regex
@@ -23,39 +26,69 @@ namespace vl
 		using namespace regex_internal;
 
 /***********************************************************************
-RegexLexerBase_
+RegexLexerDefinition
 ***********************************************************************/
 
-		RegexLexerBase_::~RegexLexerBase_()
+		template<typename TTo, typename TFrom>
+		ObjectString<TTo> LexerString(const ObjectString<TFrom>& text)
 		{
-			if (pure) delete pure;
+			if constexpr (std::is_same_v<TFrom, TTo>)
+				return text;
+			else
+				return ConvertUtfString<TFrom, TTo>(text);
 		}
 
 		template<typename T>
-		RegexTokens_<T> RegexLexerBase_::Parse(const ObjectString<T>& code, RegexProc_<T> proc, vint codeIndex)const
+		RegexLexerDefinition<T>::~RegexLexerDefinition()
 		{
-			code.Buffer();
-			pure->PrepareForRelatedFinalStateTable();
-			return RegexTokens_<T>(pure, stateTokens, code, codeIndex, proc);
+			delete pure;
 		}
 
 		template<typename T>
-		RegexLexerWalker_<T> RegexLexerBase_::Walk()const
+		bool RegexLexerDefinition<T>::IsExtendedToken(vint id)const
 		{
-			pure->PrepareForRelatedFinalStateTable();
-			return RegexLexerWalker_<T>(pure, stateTokens);
-		}
-
-		RegexLexerWalker_<wchar_t> RegexLexerBase_::Walk()const
-		{
-			pure->PrepareForRelatedFinalStateTable();
-			return RegexLexerWalker_<wchar_t>(pure, stateTokens);
+			return 0 <= id && id < extensions.Count() && extensions[id];
 		}
 
 		template<typename T>
-		RegexLexerColorizer_<T> RegexLexerBase_::Colorize(RegexProc_<T> proc)const
+		bool RegexLexerDefinition<T>::IsExtendedFinalState(vint state)const
 		{
-			return RegexLexerColorizer_<T>(Walk<T>(), proc);
+			return pure->IsFinalState(state) && IsExtendedToken(stateTokens[state]);
+		}
+
+		template<typename T>
+		ObjectString<T> RegexLexerDefinition<T>::GetExtendedTokenPostfix(vint id, const ObjectString<T>& opener)const
+		{
+			const auto& token = extensions[id].Value();
+			auto match = token.regex->MatchHead(opener);
+			return regex_replacer::FormatRegexMatch(*token.regex.Obj(), *match.Obj(), token.replacer);
+		}
+
+		bool RegexLexerDefinitionRef::IsExtendedToken(vint id)const
+		{
+			if (canReachExtension.Count() == 0) return false;
+			bool result = false;
+			definition.Apply([&](auto source) { result = source->IsExtendedToken(id); });
+			return result;
+		}
+
+		bool RegexLexerDefinitionRef::IsExtendedFinalState(vint state)const
+		{
+			bool result = false;
+			definition.Apply([&](auto source) { result = source->IsExtendedFinalState(state); });
+			return result;
+		}
+
+		template<typename TResult, typename TInput>
+		ObjectString<TResult> RegexLexerDefinitionRef::GetExtendedTokenPostfix(vint id, const TInput* opener, vint length)const
+		{
+			auto text = ObjectString<TInput>::CopyFrom(opener, length);
+			ObjectString<TResult> result;
+			definition.Apply([&]<typename U>(const RegexLexerDefinition<U>* source)
+			{
+				result = LexerString<TResult>(source->GetExtendedTokenPostfix(id, LexerString<U>(text)));
+			});
+			return result;
 		}
 
 /***********************************************************************
@@ -65,24 +98,53 @@ RegexLexer_<T> (Serialization)
 		template<typename T>
 		RegexLexer_<T>::RegexLexer_(stream::IStream& inputStream)
 		{
-			pure = new PureInterpretor(inputStream);
+			definition.pure = new PureInterpretor(inputStream);
 			vint count = 0;
 			ReadInt(inputStream, count);
-			stateTokens.Resize(count);
+			definition.stateTokens.Resize(count);
 			if (count > 0)
 			{
-				ReadInts(inputStream, count, &stateTokens[0]);
+				ReadInts(inputStream, count, &definition.stateTokens[0]);
+			}
+			ReadInt(inputStream, count);
+			stream::internal::ContextFreeReader reader(inputStream);
+			for (vint i = 0; i < count; i++)
+			{
+				vint id;
+				ReadInt(inputStream, id);
+				RegexTokenDefinition_<T> tokenDefinition;
+				reader << tokenDefinition.tokenRegex << tokenDefinition.trailingReplacer;
+				auto regex = ParseRegexExpression(LexerString<char32_t>(tokenDefinition.tokenRegex));
+				CompileExtension(id, tokenDefinition, regex->Merge());
+			}
+			if (definition.extensions.Count())
+			{
+				definition.canReachExtension.Resize(definition.stateTokens.Count());
+				ReadBools(inputStream, definition.canReachExtension.Count(), &definition.canReachExtension[0]);
 			}
 		}
 
 		template<typename T>
 		void RegexLexer_<T>::Serialize(stream::IStream& outputStream)
 		{
-			pure->Serialize(outputStream);
-			WriteInt(outputStream, stateTokens.Count());
-			if (stateTokens.Count() > 0)
+			definition.pure->Serialize(outputStream);
+			WriteInt(outputStream, definition.stateTokens.Count());
+			if (definition.stateTokens.Count() > 0)
 			{
-				WriteInts(outputStream, stateTokens.Count(), &stateTokens[0]);
+				WriteInts(outputStream, definition.stateTokens.Count(), &definition.stateTokens[0]);
+			}
+			WriteInt(outputStream, From(definition.extensions).Where([](const auto& entry) { return (bool)entry; }).Count());
+			stream::internal::ContextFreeWriter writer(outputStream);
+			for (auto [entry, id] : indexed(definition.extensions))
+			{
+				if (!entry) continue;
+				auto tokenDefinition = entry.Value().definition;
+				WriteInt(outputStream, id);
+				writer << tokenDefinition.tokenRegex << tokenDefinition.trailingReplacer;
+			}
+			if (definition.extensions.Count())
+			{
+				WriteBools(outputStream, definition.canReachExtension.Count(), &definition.canReachExtension[0]);
 			}
 		}
 
@@ -93,26 +155,55 @@ RegexLexer_<T>
 		template<typename T>
 		RegexLexer_<T>::RegexLexer_(const collections::IEnumerable<ObjectString<T>>& tokens)
 		{
+			Initialize(From(tokens).Select([](const ObjectString<T>& code) { return RegexTokenDefinition_<T>{ code, {} }; }));
+		}
+
+		template<typename T>
+		RegexLexer_<T>::RegexLexer_(const collections::IEnumerable<RegexTokenDefinition_<T>>& tokens)
+		{
+			Initialize(tokens);
+		}
+
+		template<typename T>
+		void RegexLexer_<T>::CompileExtension(vint id, const RegexTokenDefinition_<T>& tokenDefinition, Ptr<Expression> opener)
+		{
+			if (!opener->CanTreatAsPure())
+			{
+				throw RegexException(L"An extended lexer token only allows capture extensions.", LexerString<char32_t>(tokenDefinition.tokenRegex), -1);
+			}
+			// The DFA may prefer a longer alternative than a rich prefix match.
+			auto whole = Ptr(new SequenceExpression);
+			whole->left = opener;
+			whole->right = Ptr(new EndExpression);
+			typename RegexLexerDefinition<T>::ExtendedToken token{ tokenDefinition, Ptr(new Regex_<T>(whole, false)), regex_replacer::ParseReplacerExpression(tokenDefinition.trailingReplacer) };
+			while (definition.extensions.Count() <= id) definition.extensions.Add({});
+			definition.extensions[id] = std::move(token);
+		}
+
+		template<typename T>
+		void RegexLexer_<T>::Initialize(const collections::IEnumerable<RegexTokenDefinition_<T>>& tokens)
+		{
 			// Build DFA for all tokens
 			List<Ptr<Expression>> expressions;
 			List<Ptr<Automaton>> dfas;
 			CharRange::List subsets;
-			for (auto&& code : tokens)
+			for (auto&& tokenDefinition : tokens)
 			{
-				Ptr<RegexExpression> regex;
-				if constexpr (std::is_same_v<T, char32_t>)
-				{
-					regex = ParseRegexExpression(code);
-				}
-				else
-				{
-					regex = ParseRegexExpression(ConvertUtfString<T, char32_t>(code));
-				}
+				auto code = LexerString<char32_t>(tokenDefinition.tokenRegex);
+				auto regex = ParseRegexExpression(code);
 				auto expression = regex->Merge();
+				if (tokenDefinition.trailingReplacer.Length() > 0)
+				{
+					CompileExtension(expressions.Count(), tokenDefinition, regex->Merge());
+				}
+				else if (!expression->HasNoExtension())
+				{
+					throw RegexException(L"A pure lexer token cannot contain regex extensions.", code, -1);
+				}
 				expression->CollectCharSet(subsets);
 				expressions.Add(expression);
 			}
-			// TODO: (enumerable) foreach
+			vint emptyOpener = -1;
 			for (vint i = 0; i < expressions.Count(); i++)
 			{
 				Dictionary<State*, State*> nfaStateMap;
@@ -120,6 +211,7 @@ RegexLexer_<T>
 				expressions[i]->ApplyCharSet(subsets);
 				auto eNfa = expressions[i]->GenerateEpsilonNfa();
 				auto nfa = EpsilonNfaToNfa(eNfa, PureEpsilonChecker, nfaStateMap);
+				if (emptyOpener == -1 && nfa->startState->finalState) emptyOpener = i;
 				auto dfa = NfaToDfa(nfa, dfaStateMap);
 				dfas.Add(dfa);
 			}
@@ -185,34 +277,75 @@ RegexLexer_<T>
 			}
 
 			// Build state machine
-			pure = new PureInterpretor(bigDfa, subsets);
-			stateTokens.Resize(bigDfa->states.Count());
-			for (vint i = 0; i < stateTokens.Count(); i++)
+			// DFA conversion marks destinations of transitions. A nullable extended opener can also
+			// accept at the initial state and consume input through its trailing delimiter.
+			if (definition.IsExtendedToken(emptyOpener))
+			{
+				bigDfa->startState->finalState = true;
+				bigDfa->startState->userData = (void*)emptyOpener;
+			}
+			definition.pure = new PureInterpretor(bigDfa, subsets);
+			definition.stateTokens.Resize(bigDfa->states.Count());
+			for (vint i = 0; i < definition.stateTokens.Count(); i++)
 			{
 				void* userData = bigDfa->states[i]->userData;
-				stateTokens[i] = (vint)userData;
+				definition.stateTokens[i] = (vint)userData;
 			}
+
+			// An ordinary accepting state can report its fragment immediately once every extended opener is out of reach.
+			if (definition.extensions.Count())
+			{
+				Dictionary<State*, vint> indices;
+				List<State*> pending;
+				definition.canReachExtension.Resize(definition.stateTokens.Count());
+				for (auto [state, i] : indexed(bigDfa->states))
+				{
+					indices.Add(state.Obj(), i);
+					definition.canReachExtension[i] = definition.IsExtendedFinalState(i);
+					if (definition.canReachExtension[i]) pending.Add(state.Obj());
+				}
+				for (vint i = 0; i < pending.Count(); i++)
+				{
+					for (auto edge : pending[i]->inputs)
+					{
+						vint from = indices[edge->source];
+						if (definition.canReachExtension[from]) continue;
+						definition.canReachExtension[from] = true;
+						pending.Add(edge->source);
+					}
+				}
+			}
+		}
+
+		template<typename T>
+		RegexLexerDefinitionRef RegexLexer_<T>::BorrowDefinition()const
+		{
+			definition.pure->PrepareForRelatedFinalStateTable();
+			return definition;
+		}
+
+		template<typename T>
+		RegexLexerWalker_<wchar_t> RegexLexer_<T>::Walk()const
+		{
+			return Walk<wchar_t>();
 		}
 
 /***********************************************************************
 Template Instantiation
 ***********************************************************************/
 
-		template RegexTokens_<wchar_t>				RegexLexerBase_::Parse<wchar_t>		(const ObjectString<wchar_t>& code, RegexProc_<wchar_t> _proc, vint codeIndex)const;
-		template RegexLexerWalker_<wchar_t>			RegexLexerBase_::Walk<wchar_t>		()const;
-		template RegexLexerColorizer_<wchar_t>		RegexLexerBase_::Colorize<wchar_t>	(RegexProc_<wchar_t> _proc)const;
+		template struct RegexLexerDefinition<wchar_t>;
+		template struct RegexLexerDefinition<char8_t>;
+		template struct RegexLexerDefinition<char16_t>;
+		template struct RegexLexerDefinition<char32_t>;
 
-		template RegexTokens_<char8_t>				RegexLexerBase_::Parse<char8_t>		(const ObjectString<char8_t>& code, RegexProc_<char8_t> _proc, vint codeIndex)const;
-		template RegexLexerWalker_<char8_t>			RegexLexerBase_::Walk<char8_t>		()const;
-		template RegexLexerColorizer_<char8_t>		RegexLexerBase_::Colorize<char8_t>	(RegexProc_<char8_t> _proc)const;
-
-		template RegexTokens_<char16_t>				RegexLexerBase_::Parse<char16_t>	(const ObjectString<char16_t>& code, RegexProc_<char16_t> _proc, vint codeIndex)const;
-		template RegexLexerWalker_<char16_t>		RegexLexerBase_::Walk<char16_t>		()const;
-		template RegexLexerColorizer_<char16_t>		RegexLexerBase_::Colorize<char16_t>	(RegexProc_<char16_t> _proc)const;
-
-		template RegexTokens_<char32_t>				RegexLexerBase_::Parse<char32_t>	(const ObjectString<char32_t>& code, RegexProc_<char32_t> _proc, vint codeIndex)const;
-		template RegexLexerWalker_<char32_t>		RegexLexerBase_::Walk<char32_t>		()const;
-		template RegexLexerColorizer_<char32_t>		RegexLexerBase_::Colorize<char32_t>	(RegexProc_<char32_t> _proc)const;
+		template ObjectString<wchar_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<wchar_t>(vint, const wchar_t*, vint)const;
+		template ObjectString<char32_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char32_t>(vint, const wchar_t*, vint)const;
+		template ObjectString<char8_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char8_t>(vint, const char8_t*, vint)const;
+		template ObjectString<char32_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char32_t>(vint, const char8_t*, vint)const;
+		template ObjectString<char16_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char16_t>(vint, const char16_t*, vint)const;
+		template ObjectString<char32_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char32_t>(vint, const char16_t*, vint)const;
+		template ObjectString<char32_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char32_t>(vint, const char32_t*, vint)const;
 
 		template class RegexLexer_<wchar_t>;
 		template class RegexLexer_<char8_t>;

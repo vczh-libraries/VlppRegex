@@ -22,8 +22,10 @@
 ../../Source/Regex/Replacer/RegexReplacerExpression.cpp
 ../Source/TestAutomaton.cpp
 ../Source/TestColorizer.cpp
+../Source/TestColorizerExtended.cpp
 ../Source/TestExtendProc.cpp
 ../Source/TestLexer.cpp
+../Source/TestLexerExtended.cpp
 ../Source/TestParser.cpp
 ../Source/TestPure.cpp
 ../Source/TestRegex.cpp

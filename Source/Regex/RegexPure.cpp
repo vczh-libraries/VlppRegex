@@ -402,6 +402,10 @@ PureInterpretor
 			return relatedFinalState ? relatedFinalState[state] : -1;
 		}
 
+/***********************************************************************
+Template Instantiation
+***********************************************************************/
+
 		template bool			PureInterpretor::MatchHead<wchar_t>(const wchar_t* input, const wchar_t* start, PureResult& result);
 		template bool			PureInterpretor::MatchHead<char8_t>(const char8_t* input, const char8_t* start, PureResult& result);
 		template bool			PureInterpretor::MatchHead<char16_t>(const char16_t* input, const char16_t* start, PureResult& result);

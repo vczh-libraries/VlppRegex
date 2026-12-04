@@ -196,8 +196,10 @@
     <ClCompile Include="..\..\..\Source\Regex\Replacer\RegexReplacerExpression.cpp" />
     <ClCompile Include="..\..\Source\TestAutomaton.cpp" />
     <ClCompile Include="..\..\Source\TestColorizer.cpp" />
+    <ClCompile Include="..\..\Source\TestColorizerExtended.cpp" />
     <ClCompile Include="..\..\Source\TestExtendProc.cpp" />
     <ClCompile Include="..\..\Source\TestLexer.cpp" />
+    <ClCompile Include="..\..\Source\TestLexerExtended.cpp" />
     <ClCompile Include="..\..\Source\TestParser.cpp" />
     <ClCompile Include="..\..\Source\TestPure.cpp" />
     <ClCompile Include="..\..\Source\TestRegex.cpp">

@@ -28,7 +28,7 @@ namespace vl::regex::regex_replacer
 	ObjectString<T>			FormatRegexMatch(const Regex_<TPattern>& regex, const RegexMatch_<T>& match, const Ptr<Expression<T>>& expression);
 
 /***********************************************************************
-Template Instantiations
+Template Instantiation
 ***********************************************************************/
 
 	extern template vint					FormatRegexMatch<wchar_t, wchar_t>(const Regex_<wchar_t>& regex, const RegexMatch_<wchar_t>& match, const Ptr<Expression<wchar_t>>& expression, wchar_t* buffer);

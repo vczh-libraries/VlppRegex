@@ -13,11 +13,59 @@ namespace vl
 	namespace regex_internal
 	{
 		class PureInterpretor;
+
+		template<typename T>
+		struct DelimiterSearch
+		{
+			vint									tokenId;
+			ObjectString<T>							delimiter;
+			Ptr<const collections::Array<vint>>		prefixLengths;
+			vint									matchedPrefixLength = 0;
+
+			DelimiterSearch(vint id, const ObjectString<T>& text);
+			// Returns the number of units through the first delimiter, or -1 to continue in the next buffer.
+			vint									Read(const T* input, vint length);
+		};
 	}
 
 	namespace regex
 	{
-		class RegexLexerBase_;
+		template<typename T>
+		class RegexLexer_;
+
+		template<typename T>
+		struct RegexLexerDefinition;
+
+		// The DFA tables are shared across input encodings. The typed definition supplies the compiled extensions.
+		struct RegexLexerDefinitionRef
+		{
+			regex_internal::PureInterpretor*			pure;
+			const collections::Array<vint>&				stateTokens;
+			const collections::Array<bool>&				canReachExtension;
+
+		private:
+			Variant<
+				const RegexLexerDefinition<wchar_t>*,
+				const RegexLexerDefinition<char8_t>*,
+				const RegexLexerDefinition<char16_t>*,
+				const RegexLexerDefinition<char32_t>*
+			>											definition;
+
+		public:
+			template<typename T>
+			RegexLexerDefinitionRef(const RegexLexerDefinition<T>& source)
+				: pure(source.pure)
+				, stateTokens(source.stateTokens)
+				, canReachExtension(source.canReachExtension)
+				, definition(&source)
+			{
+			}
+
+			bool										IsExtendedToken(vint id)const;
+			bool										IsExtendedFinalState(vint state)const;
+			template<typename TResult, typename TInput>
+			ObjectString<TResult>						GetExtendedTokenPostfix(vint id, const TInput* opener, vint length)const;
+		};
 
 /***********************************************************************
 Tokenizer
@@ -123,6 +171,11 @@ Tokenizer
 			/// <p>The completeText parameter could be true or false. When it is false, it means that the buffer does not contain all the text.</p>
 			/// </summary>
 			/// <remarks>
+			/// <p>
+			/// For a token with a trailing replacer, this callback receives the complete token through its delimiter.
+			/// If coloring started it in an earlier buffer, reading starts at the saved opener and start is zero.
+			/// The callback can extend into the remaining current input.
+			/// </p>
 			/// <p>
 			/// This is very useful to recognize any token that cannot be expressed using a regular expression.
 			/// For example, a C++ literal string R"tag(the conteng)tag".
@@ -342,15 +395,14 @@ Tokenizer
 		template<typename T>
 		class RegexTokens_ : public collections::EnumerableBase<RegexToken_<T>>
 		{
-			friend class RegexLexerBase_;
+			template<typename U> friend class RegexLexer_;
 		protected:
-			regex_internal::PureInterpretor*			pure;
-			const collections::Array<vint>&				stateTokens;
+			RegexLexerDefinitionRef						definition;
 			ObjectString<T>								code;
 			vint										codeIndex;
 			RegexProc_<T>								proc;
 
-			RegexTokens_(regex_internal::PureInterpretor* _pure, const collections::Array<vint>& _stateTokens, const ObjectString<T>& _code, vint _codeIndex, RegexProc_<T> _proc);
+			RegexTokens_(const RegexLexerDefinitionRef& _definition, const ObjectString<T>& _code, vint _codeIndex, RegexProc_<T> _proc);
 		public:
 			RegexTokens_(const RegexTokens_<T>& tokens);
 			~RegexTokens_() = default;
@@ -386,18 +438,37 @@ Tokenizer
 			void										ReadToEnd(collections::List<RegexToken_<T>>& tokens, bool(*discard)(vint)=0)const;
 		};
 
+		using RegexToken = RegexToken_<wchar_t>;
+		using RegexProc = RegexProc_<wchar_t>;
+		using RegexTokens = RegexTokens_<wchar_t>;
+	}
+
 /***********************************************************************
 Template Instantiation
 ***********************************************************************/
+
+	namespace regex_internal
+	{
+		extern template struct DelimiterSearch<wchar_t>;
+		extern template struct DelimiterSearch<char8_t>;
+		extern template struct DelimiterSearch<char16_t>;
+		extern template struct DelimiterSearch<char32_t>;
+	}
+
+	namespace regex
+	{
+		extern template ObjectString<wchar_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<wchar_t>(vint, const wchar_t*, vint)const;
+		extern template ObjectString<char32_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char32_t>(vint, const wchar_t*, vint)const;
+		extern template ObjectString<char8_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char8_t>(vint, const char8_t*, vint)const;
+		extern template ObjectString<char32_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char32_t>(vint, const char8_t*, vint)const;
+		extern template ObjectString<char16_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char16_t>(vint, const char16_t*, vint)const;
+		extern template ObjectString<char32_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char32_t>(vint, const char16_t*, vint)const;
+		extern template ObjectString<char32_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char32_t>(vint, const char32_t*, vint)const;
 
 		extern template class RegexTokens_<wchar_t>;
 		extern template class RegexTokens_<char8_t>;
 		extern template class RegexTokens_<char16_t>;
 		extern template class RegexTokens_<char32_t>;
-
-		using RegexToken = RegexToken_<wchar_t>;
-		using RegexProc = RegexProc_<wchar_t>;
-		using RegexTokens = RegexTokens_<wchar_t>;
 	}
 }
 

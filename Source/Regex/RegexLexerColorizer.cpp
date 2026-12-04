@@ -15,7 +15,7 @@ RegexLexerColorizer_<T>
 ***********************************************************************/
 
 		template<typename T>
-		RegexLexerColorizer_<T>::RegexLexerColorizer_(const RegexLexerWalker_<T>& _walker, RegexProc_<T> _proc)
+		RegexLexerColorizer_<T>::RegexLexerColorizer_(const Walker& _walker, RegexProc_<T> _proc)
 			:walker(_walker)
 			, proc(_proc)
 		{
@@ -37,40 +37,14 @@ RegexLexerColorizer_<T>
 		template<typename T>
 		void RegexLexerColorizer_<T>::Pass(T input)
 		{
-			auto& buffer = internalState.readingBuffer;
-			auto& readingLength = internalState.readingLength;
-			if constexpr (std::is_same_v<T, char32_t>)
-			{
-				buffer[0] = input;
-				readingLength = 1;
-			}
+			char32_t scalar;
+			vint length = Walker::ReadInput(input, scalar, internalState.readingBuffer, internalState.readingLength);
+			if (length == 0) return;
+			const T* buffer = length == 1 ? &input : internalState.readingBuffer;
+			if (walker.HasExtendedTokens())
+				ColorizeExtendedTokens(buffer, length, false);
 			else
-			{
-				static_assert(encoding::UtfConversion<T>::BufferLength <= 6);
-				char32_t scalar = 0;
-				CHECK_ERROR(
-					readingLength < encoding::UtfConversion<T>::BufferLength,
-					L"RegexLexerColorizer::Pass(T)#The input must contain valid, complete UTF sequences."
-				);
-				buffer[readingLength++] = input;
-				vint length = encoding::UtfConversion<T>::To32(buffer, readingLength, scalar);
-				if (length == -1)
-				{
-					CHECK_ERROR(
-						readingLength < encoding::UtfConversion<T>::BufferLength,
-						L"RegexLexerColorizer::Pass(T)#The input must contain valid, complete UTF sequences."
-					);
-					return;
-				}
-				CHECK_ERROR(
-					length == readingLength,
-					L"RegexLexerColorizer::Pass(T)#The input must contain valid, complete UTF sequences."
-				);
-			}
-
-			vint length = readingLength;
-			readingLength = 0;
-			WalkOneToken(buffer, length, 0, false);
+				WalkOneToken(buffer, length, 0, false);
 		}
 
 		template<typename T>
@@ -80,13 +54,13 @@ RegexLexerColorizer_<T>
 		}
 
 		template<typename T>
-		void RegexLexerColorizer_<T>::CallExtendProcAndColorizeProc(const T* input, vint length, RegexProcessingToken& token, bool colorize)
+		void RegexLexerColorizer_<T>::CallExtendProc(const T* reading, vint available, RegexProcessingToken& token)
 		{
 			vint oldTokenLength = token.length;
-			proc.extendProc(proc.argument, input + token.start, length - token.start, false, token);
+			proc.extendProc(proc.argument, reading, available, false, token);
 #if _DEBUG
 			{
-				bool pausedAtTheEnd = token.start + token.length == length && !token.completeToken;
+				bool pausedAtTheEnd = token.length == available && !token.completeToken;
 				CHECK_ERROR(
 					token.completeToken || pausedAtTheEnd,
 					L"RegexLexerColorizer::WalkOneToken(const T*, vint, vint, bool)#The extendProc is not allowed pause before the end of the input."
@@ -96,8 +70,8 @@ RegexLexerColorizer_<T>
 					L"RegexLexerColorizer::WalkOneToken(const T*, vint, vint, bool)#The extendProc is not allowed to pause without a valid token id."
 				);
 				CHECK_ERROR(
-					oldTokenLength <= token.length,
-					L"RegexLexerColorizer::WalkOneToken(const T*, vint, vint, bool)#The extendProc is not allowed to decrease the token length."
+					oldTokenLength <= token.length && token.length <= available,
+					L"RegexLexerColorizer::CallExtendProc#The callback length must include the token and fit the available input."
 				);
 				CHECK_ERROR(
 					(token.interTokenState == nullptr) == !pausedAtTheEnd,
@@ -108,10 +82,6 @@ RegexLexerColorizer_<T>
 			if ((internalState.interTokenState = token.interTokenState))
 			{
 				internalState.interTokenId = token.token;
-			}
-			if (colorize)
-			{
-				proc.colorizeProc(proc.argument, token.start, token.length, token.token);
 			}
 		}
 
@@ -164,14 +134,15 @@ RegexLexerColorizer_<T>
 				vint currentToken = -1;
 				bool finalState = false;
 				bool previousTokenStop = false;
-				walker.WalkScalar(c, internalState.currentState, currentToken, finalState, previousTokenStop);
+				walker.WalkScalarDFA(c, internalState.currentState, currentToken, finalState, previousTokenStop);
 
 				if (previousTokenStop)
 				{
 					if (proc.extendProc && lastFinalStateToken != -1)
 					{
 						RegexProcessingToken token(start, lastFinalStateLength, lastFinalStateToken, true, nullptr);
-						CallExtendProcAndColorizeProc(input, length, token, colorize);
+						CallExtendProc(input + start, length - start, token);
+						if (colorize) proc.colorizeProc(proc.argument, start, token.length, token.token);
 						if (token.completeToken)
 						{
 							internalState.currentState = walker.GetStartState();
@@ -214,7 +185,8 @@ RegexLexerColorizer_<T>
 				if (proc.extendProc)
 				{
 					RegexProcessingToken token(start, lastFinalStateLength, lastFinalStateToken, true, nullptr);
-					CallExtendProcAndColorizeProc(input, length, token, colorize);
+					CallExtendProc(input + start, length - start, token);
+					if (colorize) proc.colorizeProc(proc.argument, start, token.length, token.token);
 				}
 				else if (colorize)
 				{
@@ -228,6 +200,173 @@ RegexLexerColorizer_<T>
 			return length;
 		}
 
+/***********************************************************************
+Incremental recognition of extended tokens
+***********************************************************************/
+
+		template<typename T>
+		T* RegexLexerColorizer_<T>::TextBlock::CopyBefore(T* end)const
+		{
+			end -= text.Length();
+			memcpy(end, text.Buffer(), text.Length() * sizeof(T));
+			if (newer)
+			{
+				end = newer->CopyBefore(end);
+				end = older->CopyBefore(end);
+			}
+			return end;
+		}
+
+		template<typename T>
+		void RegexLexerColorizer_<T>::SaveFragment(const T* input, vint length)
+		{
+			auto block = Ptr(new TextBlock);
+			block->text = ObjectString<T>::CopyFrom(input, length);
+			auto fragment = Ptr(new TokenFragment);
+			auto previous = internalState.tokenText;
+			fragment->totalLength = length + (previous ? previous->totalLength : 0);
+			// Joining the two newest equal-height blocks keeps append constant-time and destruction logarithmic in depth.
+			if (previous && previous->previous && previous->block->height == previous->previous->block->height)
+			{
+				block->newer = previous->block;
+				block->older = previous->previous->block;
+				block->height = block->newer->height + 1;
+				fragment->previous = previous->previous->previous;
+			}
+			else
+			{
+				fragment->previous = previous;
+			}
+			fragment->block = block;
+			internalState.tokenText = fragment;
+		}
+
+		template<typename T>
+		ObjectString<T> RegexLexerColorizer_<T>::JoinFragments(const T* input, vint length)const
+		{
+			auto fragment = internalState.tokenText.Obj();
+			auto total = fragment->totalLength + length;
+			auto buffer = new T[total + 1];
+			auto end = buffer + fragment->totalLength;
+			memcpy(end, input, length * sizeof(T));
+			while (fragment)
+			{
+				end = fragment->block->CopyBefore(end);
+				fragment = fragment->previous.Obj();
+			}
+			buffer[total] = 0;
+			return ObjectString<T>::TakeOver(buffer, total);
+		}
+
+		template<typename T>
+		void RegexLexerColorizer_<T>::ColorizeExtendedTokens(const T* input, vint length, bool colorize)
+		{
+			if (length == 0) return;
+			auto& state = internalState;
+			vint start = state.interTokenState ? WalkOneToken(input, length, 0, colorize) : 0;
+			vint offset = 0;
+			ObjectString<T> joined;
+
+			// Replay saved lookahead in token coordinates. Only the intersection with this call is visible.
+			auto IncludeHistory = [&](vint& end)
+			{
+				if (!state.tokenText) return;
+				auto previous = state.tokenText->totalLength;
+				joined = JoinFragments(input + start, length - start);
+				input = joined.Buffer();
+				length = joined.Length();
+				offset += start - previous;
+				end += previous - start;
+				start = 0;
+				state.tokenText = nullptr;
+			};
+			auto Report = [&](vint end, vint id)
+			{
+				vint visible = (start + offset < 0) ? 0 : start + offset;
+				if (colorize && end + offset > visible)
+					proc.colorizeProc(proc.argument, visible, end + offset - visible, id);
+			};
+
+			while (start < length)
+			{
+				vint end = start;
+				vint id = -1;
+				if (!state.delimiterSearch)
+				{
+					vint previous = state.tokenText ? state.tokenText->totalLength : 0;
+					typename Walker::OpenerState opener{ state.currentState, state.lastFinalState, state.lastFinalLength };
+					auto status = walker.ScanOpener(input + start, length - start, previous, opener);
+					state.currentState = opener.currentState;
+					state.lastFinalState = opener.lastFinalState;
+					state.lastFinalLength = opener.lastFinalLength;
+					if (status == Walker::OpenerStatus::Pending)
+					{
+						SaveFragment(input + start, length - start);
+						Report(length, walker.GetRelatedToken(state.currentState));
+						return;
+					}
+
+					IncludeHistory(end);
+					end = start + state.lastFinalLength;
+					// A zero-length checkpoint at an ordinary final state was reported by the previous call.
+					bool alreadyReported = end == start && state.lastFinalState != -1 && state.lastFinalState != GetStartState();
+					id = walker.GetFinalToken(state.lastFinalState);
+					bool extended = walker.IsExtendedFinalState(state.lastFinalState);
+					if (status == Walker::OpenerStatus::Complete)
+					{
+						state.currentState = GetStartState();
+						if (!extended) state.lastFinalState = -1;
+					}
+					state.lastFinalLength = 0;
+					if (alreadyReported) continue;
+					if (extended)
+					{
+						state.delimiterSearch = walker.BeginExtended(state.lastFinalState, input + start, end - start);
+					}
+				}
+
+				if (state.delimiterSearch)
+				{
+					auto search = state.delimiterSearch.Value();
+					id = search.tokenId;
+					vint consumed = walker.FindPostfix(input + end, length - end, state.lastFinalState, search);
+					if (consumed == -1)
+					{
+						state.delimiterSearch = std::move(search);
+						if (proc.extendProc) SaveFragment(input + start, length - start);
+						Report(length, id);
+						return;
+					}
+					end += consumed;
+					state.delimiterSearch.Reset();
+					state.lastFinalState = -1;
+					IncludeHistory(end);
+				}
+
+				if (end == start)
+				{
+					char32_t scalar;
+					end += Walker::ReadScalar(input + start, length - start, scalar);
+					id = -1;
+				}
+				else if (id != -1 && proc.extendProc)
+				{
+					vint visibleStart = start + offset;
+					RegexProcessingToken token(visibleStart < 0 ? 0 : visibleStart, end - start, id, true, nullptr);
+					CallExtendProc(input + start, length - start, token);
+					end = start + token.length;
+					id = token.token;
+					if (token.interTokenState)
+					{
+						state.currentState = GetStartState();
+						state.lastFinalState = -1;
+					}
+				}
+				Report(end, id);
+				start = end;
+			}
+		}
+
 		template<typename T>
 		void* RegexLexerColorizer_<T>::Colorize(const T* input, vint length)
 		{
@@ -235,10 +374,17 @@ RegexLexerColorizer_<T>
 				internalState.readingLength == 0,
 				L"RegexLexerColorizer::Colorize(const T*, vint)#Pass(T) must complete a UTF sequence before colorizing a buffer."
 			);
-			vint index = 0;
-			while (index != length)
+			if (walker.HasExtendedTokens())
 			{
-				index = WalkOneToken(input, length, index, true);
+				ColorizeExtendedTokens(input, length, true);
+			}
+			else
+			{
+				vint index = 0;
+				while (index != length)
+				{
+					index = WalkOneToken(input, length, index, true);
+				}
 			}
 			return internalState.interTokenState;
 		}

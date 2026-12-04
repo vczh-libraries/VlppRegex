@@ -301,10 +301,14 @@ Regex_<T>
 
 		template<typename T>
 		Regex_<T>::Regex_(const ObjectString<T>& code, bool preferPure)
+			: Regex_(ParseRegexExpression(U32<T>::ToU32(code))->Merge(), preferPure)
+		{
+		}
+
+		template<typename T>
+		Regex_<T>::Regex_(Ptr<Expression> expression, bool preferPure)
 		{
 			CharRange::List subsets;
-			auto regex = ParseRegexExpression(U32<T>::ToU32(code));
-			auto expression = regex->Merge();
 			expression->NormalizeCharSet(subsets);
 
 			bool pureRequired = false;

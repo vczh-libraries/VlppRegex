@@ -78,26 +78,51 @@ RegexLexerColorizer
 		template<typename T>
 		class RegexLexerColorizer_ : public Object
 		{
-			friend class RegexLexerBase_;
+			template<typename U> friend class RegexLexer_;
+			using Walker = RegexLexerWalker_<T>;
 		public:
+			struct TextBlock : Object
+			{
+				Ptr<const TextBlock>					older;
+				Ptr<const TextBlock>					newer;
+				ObjectString<T>							text;
+				vint									height = 0;
+
+				T*										CopyBefore(T* end)const;
+			};
+
+			struct TokenFragment : Object
+			{
+				Ptr<const TokenFragment>				previous;
+				Ptr<const TextBlock>					block;
+				vint									totalLength;
+			};
+
 			struct InternalState
 			{
 				vint									currentState = -1;
 				vint									interTokenId = -1;
 				void*									interTokenState = nullptr;
-				T									readingBuffer[6] = {};
+				T										readingBuffer[6] = {};
 				vint									readingLength = 0;
+				Ptr<const TokenFragment>				tokenText;
+				vint									lastFinalState = -1;
+				vint									lastFinalLength = 0;
+				Nullable<typename Walker::ExtendedState>	delimiterSearch;
 			};
 
 		protected:
-			RegexLexerWalker_<T>						walker;
+			Walker										walker;
 			RegexProc_<T>								proc;
 			InternalState								internalState;
 
-			void										CallExtendProcAndColorizeProc(const T* input, vint length, RegexProcessingToken& token, bool colorize);
+			void										CallExtendProc(const T* reading, vint available, RegexProcessingToken& token);
 			vint										WalkOneToken(const T* input, vint length, vint start, bool colorize);
+			void										ColorizeExtendedTokens(const T* input, vint length, bool colorize);
+			void										SaveFragment(const T* input, vint length);
+			ObjectString<T>								JoinFragments(const T* input, vint length)const;
 
-			RegexLexerColorizer_(const RegexLexerWalker_<T>& _walker, RegexProc_<T> _proc);
+			RegexLexerColorizer_(const Walker& _walker, RegexProc_<T> _proc);
 		public:
 			RegexLexerColorizer_(const RegexLexerColorizer_<T>& colorizer) = default;
 			~RegexLexerColorizer_() = default;
@@ -134,10 +159,13 @@ RegexLexerColorizer
 			/// <param name="length">Size of the text in encoded code units of <typeparamref name="T"/>.</param>
 			/// <remarks>
 			/// <p>See <see cref="RegexProcessingToken::interTokenState"/> and <see cref="RegexProc::extendProc"/> for more information about the return value.</p>
+			/// <p>Extended tokens receive provisional colors until their delimiter arrives. The extend callback then sees the complete token. Color spans always refer to this call's buffer.</p>
 			/// <p>Callbacks in <see cref="RegexProc"/> will be called, which is from the second argument of the constructor of <see cref="RegexLexer"/>.</p>
 			/// </remarks>
 			void*										Colorize(const T* input, vint length);
 		};
+
+		using RegexLexerColorizer = RegexLexerColorizer_<wchar_t>;
 
 /***********************************************************************
 Template Instantiation
@@ -147,8 +175,6 @@ Template Instantiation
 		extern template class RegexLexerColorizer_<char8_t>;
 		extern template class RegexLexerColorizer_<char16_t>;
 		extern template class RegexLexerColorizer_<char32_t>;
-
-		using RegexLexerColorizer = RegexLexerColorizer_<wchar_t>;
 	}
 }
 

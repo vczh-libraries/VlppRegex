@@ -6,19 +6,12 @@ Licensed under https://github.com/vczh-libraries/License
 #ifndef VCZH_REGEX_REGEXLEXERWALKER
 #define VCZH_REGEX_REGEXLEXERWALKER
 
-#include <Vlpp.h>
+#include "RegexTokens.h"
 
 namespace vl
 {
-	namespace regex_internal
-	{
-		class PureInterpretor;
-	}
-
 	namespace regex
 	{
-		class RegexLexerBase_;
-
 		template<typename T>
 		class RegexLexerColorizer_;
 
@@ -26,8 +19,8 @@ namespace vl
 RegexLexerWalker
 ***********************************************************************/
 
-		/// <summary>A type for walking through a text against a <see cref="RegexLexer"/>. Call <see cref="RegexLexer::Walk"/> to create this object.</summary>
-		/// <typeparam name="T">The encoded code-unit type accepted by <see cref="Walk"/> and range-based APIs.</typeparam>
+		/// <summary>A lexer walker. Walk the DFA to recognize an opener, then step its formatted postfix search for an extended token.</summary>
+		/// <typeparam name="T">The encoded code-unit type accepted by <see cref="WalkDFA"/> and range-based APIs.</typeparam>
 		/// <example><![CDATA[
 		/// int main()
 		/// {
@@ -53,7 +46,7 @@ RegexLexerWalker
 		///         vint token = -1;
 		///         bool finalState = false;
 		///         bool previousTokenStop = false;
-		///         walker.Walk(*reading++, state, token, finalState, previousTokenStop);
+		///         walker.WalkDFA(*reading++, state, token, finalState, previousTokenStop);
 		///
 		///         if (previousTokenStop || !*reading)
 		///         {
@@ -94,26 +87,43 @@ RegexLexerWalker
 		template<typename T>
 		class RegexLexerWalker_ : public Object
 		{
-			friend class RegexLexerBase_;
-			template<typename U>
-			friend class RegexLexerColorizer_;
+			template<typename U> friend class RegexLexer_;
+			template<typename U> friend class RegexLexerColorizer_;
+		public:
+			using ExtendedState = regex_internal::DelimiterSearch<char32_t>;
+
 		protected:
-			regex_internal::PureInterpretor*			pure;
-			const collections::Array<vint>&				stateTokens;
+			enum class OpenerStatus { Pending, Complete, OrdinaryFragment };
+
+			struct OpenerState
+			{
+				vint								currentState = -1;
+				vint								lastFinalState = -1;
+				vint								lastFinalLength = 0;
+			};
+
+			RegexLexerDefinitionRef					definition;
 			mutable T								readingBuffer[6] = {};
 			mutable vint							readingLength = 0;
 
+			/// <summary>Return the number of buffered input units when a scalar is complete, or zero while it is incomplete.</summary>
 			vint									ReadInput(T input, char32_t& scalar)const;
-			void									WalkScalar(char32_t input, vint& state, vint& token, bool& finalState, bool& previousTokenStop)const;
+			static vint								ReadInput(T input, char32_t& scalar, T(&readingBuffer)[6], vint& readingLength);
+			void									WalkScalarDFA(char32_t input, vint& state, vint& token, bool& finalState, bool& previousTokenStop)const;
+			static vint								ReadScalar(const T* input, vint length, char32_t& scalar);
+			bool									HasExtendedTokens()const;
+			vint									GetFinalToken(vint state)const;
+			OpenerStatus							ScanOpener(const T* input, vint length, vint previousLength, OpenerState& opener)const;
+			vint									FindPostfix(const T* input, vint length, vint state, ExtendedState& searchingState)const;
 
-			RegexLexerWalker_(regex_internal::PureInterpretor* _pure, const collections::Array<vint>& _stateTokens);
+			RegexLexerWalker_(const RegexLexerDefinitionRef& _definition);
 		public:
-			RegexLexerWalker_(const RegexLexerWalker_<T>& tokens);
+			RegexLexerWalker_(const RegexLexerWalker_<T>& walker) = default;
 			~RegexLexerWalker_() = default;
 
 			/// <summary>Get the start DFA state number, which represents the correct state before parsing any input.</summary>
 			/// <returns>The DFA state number.</returns>
-			/// <remarks>When calling <see cref="Walk"/> for the first encoded code unit, the return value should be passed to the second parameter.</remarks>
+			/// <remarks>When calling <see cref="WalkDFA"/> for the first encoded code unit, the return value should be passed to the second parameter.</remarks>
 			vint										GetStartState()const;
 			/// <summary>Test if this state can only lead to the end of one kind of token.</summary>
 			/// <returns>Returns the token index if this state can only lead to the end of one kind of token. Returns -1 if not.</returns>
@@ -142,14 +152,26 @@ RegexLexerWalker
 			/// The input must contain valid, complete UTF sequences.
 			/// </p>
 			/// </remarks>
-			void										Walk(T input, vint& state, vint& token, bool& finalState, bool& previousTokenStop)const;
+			void										WalkDFA(T input, vint& state, vint& token, bool& finalState, bool& previousTokenStop)const;
 			/// <summary>Step forward by one encoded code unit.</summary>
 			/// <returns>Returns the new current state. It is used to walk the next character.</returns>
 			/// <param name="input">One encoded code unit of <typeparamref name="T"/>.</param>
 			/// <param name="state">The current state.</param>
-			vint										Walk(T input, vint state)const;
+			vint										WalkDFA(T input, vint state)const;
+			/// <summary>Test whether an accepting state selects an extended token.</summary>
+			bool										IsExtendedFinalState(vint state)const;
+			/// <summary>Prepare the first-postfix search for an extended final state using the exact accepted opener in input code units.</summary>
+			/// <remarks>An empty delimiter completes the token at the opener. Copies share the prefix table and advance independently.</remarks>
+			ExtendedState								BeginExtended(vint state, const T* opener, vint length)const;
+			/// <summary>Read one encoded unit after the opener. Returns true on the unit that completes the first postfix.</summary>
+			/// <remarks>Pass the opener's extended final state and its search. Stop on success. An incomplete scalar leaves the search position unchanged.</remarks>
+			bool										WalkExtended(T input, vint state, ExtendedState& searchingState)const;
+			/// <summary>Read one complete Unicode scalar after the opener. Returns true on the scalar that completes the first postfix.</summary>
+			bool										WalkScalarExtended(char32_t input, vint state, ExtendedState& searchingState)const;
+
 			/// <summary>Test if the input text is a closed token.</summary>
 			/// <returns>Returns true if the input text is a closed token.</returns>
+			/// <param name="processExtendedToken">When true, a winning extended opener closes on the first complete postfix.</param>
 			/// <param name="input">The input text.</param>
 			/// <param name="length">Size of the input text in encoded code units of <typeparamref name="T"/>.</param>
 			/// <remarks>
@@ -198,9 +220,10 @@ RegexLexerWalker
 			///     }
 			/// }
 			/// ]]></example>
-			bool										IsClosedToken(const T* input, vint length)const;
+			bool										IsClosedToken(const T* input, vint length, bool processExtendedToken = false)const;
 			/// <summary>Test if the input is a closed token.</summary>
 			/// <returns>Returns true if the input text is a closed token.</returns>
+			/// <param name="processExtendedToken">When true, a winning extended opener closes on the first complete postfix.</param>
 			/// <param name="input">The input text.</param>
 			/// <remarks>
 			/// <p>
@@ -248,8 +271,16 @@ RegexLexerWalker
 			///     }
 			/// }
 			/// ]]></example>
-			bool										IsClosedToken(const ObjectString<T>& input)const;
+			bool										IsClosedToken(const ObjectString<T>& input, bool processExtendedToken = false)const;
+			/// <summary>Probe a zero-terminated buffer with an explicit boolean mode. Integer lengths select the bounded overload.</summary>
+			template<typename TFlag> requires(std::is_same_v<TFlag, bool>)
+			bool										IsClosedToken(const T* input, TFlag processExtendedToken)const
+			{
+				return IsClosedToken(ObjectString<T>::Unmanaged(input), processExtendedToken);
+			}
 		};
+
+		using RegexLexerWalker = RegexLexerWalker_<wchar_t>;
 
 /***********************************************************************
 Template Instantiation
@@ -259,8 +290,6 @@ Template Instantiation
 		extern template class RegexLexerWalker_<char8_t>;
 		extern template class RegexLexerWalker_<char16_t>;
 		extern template class RegexLexerWalker_<char32_t>;
-
-		using RegexLexerWalker = RegexLexerWalker_<wchar_t>;
 	}
 }
 

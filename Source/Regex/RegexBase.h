@@ -16,6 +16,7 @@ namespace vl
 		class PureInterpretor;
 		class RichResult;
 		class RichInterpretor;
+		class Expression;
 	}
 
 	namespace regex
@@ -369,8 +370,10 @@ Regex
 		template<typename T>
 		class Regex_ : public RegexBase_
 		{
+			template<typename U> friend class RegexLexer_;
 		protected:
 			collections::List<ObjectString<T>>			captureNames;
+			Regex_(Ptr<regex_internal::Expression> expression, bool preferPure);
 
 		public:
 			NOT_COPYABLE(Regex_<T>);
@@ -385,6 +388,10 @@ Regex
 			/// <returns>All names of named captures.</summary>
 			const collections::List<ObjectString<T>>&	CaptureNames()const { return captureNames; }
 		};
+
+		using RegexString = RegexString_<wchar_t>;
+		using RegexMatch = RegexMatch_<wchar_t>;
+		using Regex = Regex_<wchar_t>;
 
 /***********************************************************************
 Template Instantiation
@@ -436,10 +443,6 @@ Template Instantiation
 		extern template class Regex_<char8_t>;
 		extern template class Regex_<char16_t>;
 		extern template class Regex_<char32_t>;
-
-		using RegexString = RegexString_<wchar_t>;
-		using RegexMatch = RegexMatch_<wchar_t>;
-		using Regex = Regex_<wchar_t>;
 	}
 }
 

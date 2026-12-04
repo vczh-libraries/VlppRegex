@@ -136,7 +136,7 @@ FormatRegexMatch
 	}
 
 /***********************************************************************
-Template Instantiations
+Template Instantiation
 ***********************************************************************/
 
 	template vint					FormatRegexMatch<wchar_t, wchar_t>(const Regex_<wchar_t>& regex, const RegexMatch_<wchar_t>& match, const Ptr<Expression<wchar_t>>& expression, wchar_t* buffer);

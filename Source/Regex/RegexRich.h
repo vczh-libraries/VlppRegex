@@ -56,6 +56,10 @@ namespace vl
 			const collections::List<U32String>&		CaptureNames();
 		};
 
+/***********************************************************************
+Template Instantiation
+***********************************************************************/
+
 		extern template bool	RichInterpretor::MatchHead<wchar_t>(const wchar_t* input, const wchar_t* start, RichResult& result);
 		extern template bool	RichInterpretor::MatchHead<char8_t>(const char8_t* input, const char8_t* start, RichResult& result);
 		extern template bool	RichInterpretor::MatchHead<char16_t>(const char16_t* input, const char16_t* start, RichResult& result);

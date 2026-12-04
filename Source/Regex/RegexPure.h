@@ -64,6 +64,10 @@ namespace vl
 			vint				GetRelatedFinalState(vint state);
 		};
 
+/***********************************************************************
+Template Instantiation
+***********************************************************************/
+
 		extern template bool	PureInterpretor::MatchHead<wchar_t>(const wchar_t* input, const wchar_t* start, PureResult& result);
 		extern template bool	PureInterpretor::MatchHead<char8_t>(const char8_t* input, const char8_t* start, PureResult& result);
 		extern template bool	PureInterpretor::MatchHead<char16_t>(const char16_t* input, const char16_t* start, PureResult& result);

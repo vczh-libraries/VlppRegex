@@ -460,6 +460,10 @@ RichInterpretor
 			return dfa->captureNames;
 		}
 
+/***********************************************************************
+Template Instantiation
+***********************************************************************/
+
 		template bool			RichInterpretor::MatchHead<wchar_t>(const wchar_t* input, const wchar_t* start, RichResult& result);
 		template bool			RichInterpretor::MatchHead<char8_t>(const char8_t* input, const char8_t* start, RichResult& result);
 		template bool			RichInterpretor::MatchHead<char16_t>(const char16_t* input, const char16_t* start, RichResult& result);

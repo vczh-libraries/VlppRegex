@@ -22,7 +22,7 @@ void AssertDetailedScalar(
 		vint token = 100;
 		bool finalState = true;
 		bool previousTokenStop = true;
-		walker.Walk(scalar[i], state, token, finalState, previousTokenStop);
+		walker.WalkDFA(scalar[i], state, token, finalState, previousTokenStop);
 		if (i + 1 < scalar.Length())
 		{
 			TEST_ASSERT(state == previousState);
@@ -47,7 +47,7 @@ vint AssertSimpleScalar(RegexLexerWalker_<T>& walker, const ObjectString<T>& sca
 	for (vint i = 0; i < scalar.Length(); i++)
 	{
 		vint previousState = state;
-		state = walker.Walk(scalar[i], state);
+		state = walker.WalkDFA(scalar[i], state);
 		if (i + 1 < scalar.Length())
 		{
 			TEST_ASSERT(state == previousState);
@@ -76,7 +76,7 @@ void AssertUnicodeWalker(RegexLexer& wordLexer, RegexLexer& scalarLexer, RegexLe
 		vint token = -1;
 		bool finalState = false;
 		bool previousTokenStop = false;
-		walker.Walk(static_cast<T>(U'A'), state, token, finalState, previousTokenStop);
+		walker.WalkDFA(static_cast<T>(U'A'), state, token, finalState, previousTokenStop);
 		TEST_ASSERT(token == 1);
 		TEST_ASSERT(finalState == true);
 		TEST_ASSERT(previousTokenStop == true);
@@ -85,18 +85,18 @@ void AssertUnicodeWalker(RegexLexer& wordLexer, RegexLexer& scalarLexer, RegexLe
 		auto simpleWalker = scalarLexer.Walk<T>();
 		state = AssertSimpleScalar(simpleWalker, scalar, simpleWalker.GetStartState());
 		TEST_ASSERT(walker.GetRelatedToken(state) == 0);
-		state = simpleWalker.Walk(static_cast<T>(U'A'), state);
+		state = simpleWalker.WalkDFA(static_cast<T>(U'A'), state);
 		TEST_ASSERT(walker.GetRelatedToken(state) == 1);
 	}
 	{
 		auto walker = scalarLexer.Walk<T>();
 		auto state = walker.GetStartState();
-		state = walker.Walk(static_cast<T>(U'A'), state);
+		state = walker.WalkDFA(static_cast<T>(U'A'), state);
 		TEST_ASSERT(walker.GetRelatedToken(state) == 1);
 		AssertDetailedScalar(walker, scalar, state, false, 0, true, true, 0);
 
 		auto simpleWalker = scalarLexer.Walk<T>();
-		state = simpleWalker.Walk(static_cast<T>(U'A'), simpleWalker.GetStartState());
+		state = simpleWalker.WalkDFA(static_cast<T>(U'A'), simpleWalker.GetStartState());
 		TEST_ASSERT(simpleWalker.GetRelatedToken(state) == 1);
 		state = AssertSimpleScalar(simpleWalker, scalar, state);
 		TEST_ASSERT(simpleWalker.GetRelatedToken(state) == 0);
@@ -116,7 +116,7 @@ void AssertUnicodeWalker(RegexLexer& wordLexer, RegexLexer& scalarLexer, RegexLe
 			bool finalState = true;
 			bool previousTokenStop = true;
 			vint previousState = state;
-			walker.Walk(scalar[i], state, token, finalState, previousTokenStop);
+			walker.WalkDFA(scalar[i], state, token, finalState, previousTokenStop);
 			TEST_ASSERT(state == previousState);
 			TEST_ASSERT(token == -1);
 			TEST_ASSERT(finalState == false);
@@ -168,7 +168,7 @@ TEST_FILE
 		vint token=-1;\
 		bool finalState=false;\
 		bool previousTokenStop=false;\
-		walker.Walk((INPUT), state, token, finalState, previousTokenStop);\
+		walker.WalkDFA((INPUT), state, token, finalState, previousTokenStop);\
 		TEST_ASSERT((TOKEN)==token);\
 		TEST_ASSERT(RESULT==finalState);\
 		TEST_ASSERT(STOP==previousTokenStop);\

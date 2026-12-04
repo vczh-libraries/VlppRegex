@@ -8,6 +8,49 @@ Licensed under https://github.com/vczh-libraries/License
 
 namespace vl
 {
+	namespace regex_internal
+	{
+/***********************************************************************
+DelimiterSearch
+***********************************************************************/
+
+		template<typename T>
+		vint AdvanceDelimiterPrefix(const T* text, const collections::Array<vint>& prefixes, vint matched, T unit)
+		{
+			while (matched > 0 && text[matched] != unit) matched = prefixes[matched - 1];
+			return text[matched] == unit ? matched + 1 : matched;
+		}
+
+		template<typename T>
+		DelimiterSearch<T>::DelimiterSearch(vint id, const ObjectString<T>& text)
+			: tokenId(id), delimiter(text)
+		{
+			if (text.Length() > 0)
+			{
+				auto prefixes = Ptr(new collections::Array<vint>(text.Length()));
+				auto& table = *prefixes.Obj();
+				table[0] = 0;
+				for (vint i = 1; i < text.Length(); i++)
+				{
+					table[i] = AdvanceDelimiterPrefix(text.Buffer(), table, table[i - 1], text[i]);
+				}
+				prefixLengths = prefixes;
+			}
+		}
+
+		template<typename T>
+		vint DelimiterSearch<T>::Read(const T* input, vint length)
+		{
+			if (delimiter.Length() == 0) return 0;
+			for (vint i = 0; i < length; i++)
+			{
+				matchedPrefixLength = AdvanceDelimiterPrefix(delimiter.Buffer(), *prefixLengths.Obj(), matchedPrefixLength, input[i]);
+				if (matchedPrefixLength == delimiter.Length()) return i + 1;
+			}
+			return -1;
+		}
+	}
+
 	namespace regex
 	{
 		using namespace collections;
@@ -24,9 +67,9 @@ RegexTokens_<T>
 			RegexToken_<T>			token;
 			vint					index = -1;
 
-			PureInterpretor*		pure;
-			const Array<vint>&		stateTokens;
+			RegexLexerDefinitionRef	definition;
 			const T*				start;
+			const T*				end;
 			vint					codeIndex;
 			RegexProc_<T>			proc;
 
@@ -40,9 +83,9 @@ RegexTokens_<T>
 			RegexTokenEnumerator(const RegexTokenEnumerator& enumerator)
 				: token(enumerator.token)
 				, index(enumerator.index)
-				, pure(enumerator.pure)
-				, stateTokens(enumerator.stateTokens)
+				, definition(enumerator.definition)
 				, start(enumerator.start)
+				, end(enumerator.end)
 				, codeIndex(enumerator.codeIndex)
 				, proc(enumerator.proc)
 				, reading(enumerator.reading)
@@ -53,14 +96,14 @@ RegexTokens_<T>
 			{
 			}
 
-			RegexTokenEnumerator(PureInterpretor* _pure, const Array<vint>& _stateTokens, const T* _start, vint _codeIndex, RegexProc_<T> _proc)
+			RegexTokenEnumerator(const RegexLexerDefinitionRef& _definition, const ObjectString<T>& code, vint _codeIndex, RegexProc_<T> _proc)
 				:index(-1)
-				, pure(_pure)
-				, stateTokens(_stateTokens)
-				, start(_start)
+				, definition(_definition)
+				, start(code.Buffer())
+				, end(start + code.Length())
 				, codeIndex(_codeIndex)
 				, proc(_proc)
-				, reading(_start)
+				, reading(start)
 			{
 			}
 
@@ -107,37 +150,36 @@ RegexTokens_<T>
 				{
 					vint id = -1;
 					bool completeToken = true;
-					if (!pure->MatchHead(reading, start, result))
+					if (definition.pure->MatchHead(reading, start, result))
 					{
-						result.start = reading - start;
-
-						if (id == -1 && result.terminateState != -1)
+						id = definition.stateTokens[result.finalState];
+						if (definition.IsExtendedToken(id))
 						{
-							vint state = pure->GetRelatedFinalState(result.terminateState);
-							if (state != -1)
-							{
-								id = stateTokens[state];
-							}
+							DelimiterSearch<T> search(id, definition.GetExtendedTokenPostfix<T>(id, reading, result.length));
+							auto body = reading + result.length;
+							auto consumed = search.Read(body, end - body);
+							if (consumed == -1 || result.length + consumed == 0) id = -1;
+							else result.length += consumed;
 						}
-
-						if (id == -1)
+					}
+					else if (result.terminateState != -1)
+					{
+						vint state = definition.pure->GetRelatedFinalState(result.terminateState);
+						if (state != -1)
 						{
-							encoding::UtfStringToStringReader<T, char32_t> reader(reading);
-							reader.Read();
-							result.length = reader.SourceCluster().size;
-							CHECK_ERROR(result.length > 0, L"RegexTokenEnumerator::Next()#The input must contain valid, complete UTF sequences.");
-						}
-						else
-						{
+							id = definition.stateTokens[state];
 							completeToken = false;
 						}
 					}
-					else
-					{
-						id = stateTokens.Get(result.finalState);
-					}
 
-					if (id != -1 && proc.extendProc)
+					if (id == -1)
+					{
+						encoding::UtfStringRangeToStringRangeReader<T, char32_t> reader(reading, end - reading);
+						reader.Read();
+						result.length = reader.SourceCluster().size;
+						CHECK_ERROR(result.length > 0, L"RegexTokenEnumerator::Next()#The input must contain valid, complete UTF sequences.");
+					}
+					else if (proc.extendProc && (completeToken || !definition.IsExtendedToken(id)))
 					{
 						RegexProcessingToken token(result.start, result.length, id, completeToken, nullptr);
 						proc.extendProc(proc.argument, reading, -1, true, token);
@@ -217,9 +259,8 @@ RegexTokens_<T>
 		};
 
 		template<typename T>
-		RegexTokens_<T>::RegexTokens_(PureInterpretor* _pure, const Array<vint>& _stateTokens, const ObjectString<T>& _code, vint _codeIndex, RegexProc_<T> _proc)
-			:pure(_pure)
-			, stateTokens(_stateTokens)
+		RegexTokens_<T>::RegexTokens_(const RegexLexerDefinitionRef& _definition, const ObjectString<T>& _code, vint _codeIndex, RegexProc_<T> _proc)
+			:definition(_definition)
 			, code(_code)
 			, codeIndex(_codeIndex)
 			, proc(_proc)
@@ -228,8 +269,7 @@ RegexTokens_<T>
 
 		template<typename T>
 		RegexTokens_<T>::RegexTokens_(const RegexTokens_<T>& tokens)
-			:pure(tokens.pure)
-			, stateTokens(tokens.stateTokens)
+			:definition(tokens.definition)
 			, code(tokens.code)
 			, codeIndex(tokens.codeIndex)
 			, proc(tokens.proc)
@@ -239,7 +279,7 @@ RegexTokens_<T>
 		template<typename T>
 		IEnumerator<RegexToken_<T>>* RegexTokens_<T>::CreateEnumerator() const
 		{
-			return new RegexTokenEnumerator<T>(pure, stateTokens, code.Buffer(), codeIndex, proc);
+			return new RegexTokenEnumerator<T>(definition, code, codeIndex, proc);
 		}
 
 		bool DefaultDiscard(vint token)
@@ -254,13 +294,24 @@ RegexTokens_<T>
 			{
 				discard = &DefaultDiscard;
 			}
-			RegexTokenEnumerator<T>(pure, stateTokens, code.Buffer(), codeIndex, proc).ReadToEnd(tokens, discard);
+			RegexTokenEnumerator<T>(definition, code, codeIndex, proc).ReadToEnd(tokens, discard);
 		}
+	}
 
 /***********************************************************************
 Template Instantiation
 ***********************************************************************/
 
+	namespace regex_internal
+	{
+		template struct DelimiterSearch<wchar_t>;
+		template struct DelimiterSearch<char8_t>;
+		template struct DelimiterSearch<char16_t>;
+		template struct DelimiterSearch<char32_t>;
+	}
+
+	namespace regex
+	{
 		template class RegexTokens_<wchar_t>;
 		template class RegexTokens_<char8_t>;
 		template class RegexTokens_<char16_t>;

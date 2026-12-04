@@ -271,7 +271,7 @@ Helper Functions
 	}
 
 /***********************************************************************
-Template Instantiations
+Template Instantiation
 ***********************************************************************/
 
 	template Ptr<Expression<wchar_t>>	ParseReplacerExpression<wchar_t>(const ObjectString<wchar_t>& code);
