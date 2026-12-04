@@ -4,6 +4,7 @@ Licensed under https://github.com/vczh-libraries/License
 ***********************************************************************/
 
 #include "RegexLexerWalker.h"
+#include "RegexPure.h"
 
 namespace vl
 {
@@ -38,31 +39,25 @@ RegexTokens_<T>
 			bool ReadToken(RegexProcessingToken& result)const
 			{
 #define ERROR_MESSAGE_PREFIX L"vl::regex::RegexTokenEnumerator<T>::ReadToken(RegexProcessingToken&)#"
-				vint state = walker.GetStartState();
-				result.token = walker.GetFinalToken(state);
-				vint lastFinalState = result.token == -1 ? -1 : state;
+				const auto& definition = walker.definition;
+				auto pure = definition.pure;
+				vint state = pure->GetStartState();
+				vint lastFinalState = pure->IsFinalState(state) ? state : -1;
 				vint prefixLength = 0;
 				vint firstScalarLength = 0;
 				vint available = end - reading;
 				for (vint i = 0; i < available && reading[i]; i++)
 				{
-					vint previousState = state;
-					vint id;
-					bool finalState, previousTokenStop;
-					walker.WalkDFA(reading[i], state, id, finalState, previousTokenStop);
-					if (walker.readingLength != 0) continue;
+					char32_t scalar;
+					if (walker.ReadInput(reading[i], scalar) == 0) continue;
 					if (firstScalarLength == 0) firstScalarLength = i + 1;
-					if (previousTokenStop)
-					{
-						// The stopping scalar belongs to lookahead, even if it restarted the DFA.
-						state = previousState;
-						break;
-					}
+					vint next = pure->Transit(scalar, state);
+					if (next == -1) break;
+					state = next;
 					prefixLength = i + 1;
-					if (finalState)
+					if (pure->IsFinalState(state))
 					{
 						lastFinalState = state;
-						result.token = id;
 						result.length = prefixLength;
 					}
 				}
@@ -70,8 +65,9 @@ RegexTokens_<T>
 
 				if (lastFinalState != -1)
 				{
+					result.token = definition.stateTokens[lastFinalState];
 					bool complete = true;
-					if (walker.IsExtendedFinalState(lastFinalState))
+					if (definition.IsExtendedToken(result.token))
 					{
 						typename RegexLexerWalker_<T>::ExtendedState search(walker, lastFinalState, reading, result.length);
 						complete = search.delimiter.Length() == 0;
@@ -90,7 +86,7 @@ RegexTokens_<T>
 					{
 						result.length = prefixLength;
 						result.completeToken = false;
-						return !walker.definition.IsExtendedToken(result.token);
+						return !definition.IsExtendedToken(result.token);
 					}
 				}
 

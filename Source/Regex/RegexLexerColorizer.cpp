@@ -126,19 +126,20 @@ RegexLexerColorizer_<T>
 			vint lastFinalStateState = -1;
 
 			vint tokenStartState = internalState.currentState;
+			auto pure = walker.definition.pure;
 			encoding::UtfStringRangeToStringRangeReader<T, char32_t> reader(input + start, length - start);
 			while (auto c = reader.Read())
 			{
 				auto cluster = reader.SourceCluster();
 				vint i = start + cluster.index;
 				vint next = i + cluster.size;
-				vint currentToken = -1;
-				bool finalState = false;
-				bool previousTokenStop = false;
-				walker.WalkScalarDFA(c, internalState.currentState, currentToken, finalState, previousTokenStop);
-
-				if (previousTokenStop)
+				vint previousState = internalState.currentState;
+				internalState.currentState = pure->Transit(c, previousState);
+				if (internalState.currentState == -1)
 				{
+					// The first scalar after a saved fragment can also begin a new token.
+					if (previousState == -1 || pure->IsFinalState(previousState))
+						internalState.currentState = pure->Transit(c, GetStartState());
 					if (proc.extendProc && lastFinalStateToken != -1)
 					{
 						RegexProcessingToken token(start, lastFinalStateLength, lastFinalStateToken, true, nullptr);
@@ -173,11 +174,11 @@ RegexLexerColorizer_<T>
 					}
 				}
 
-				if (finalState)
+				if (internalState.currentState == -1 || pure->IsFinalState(internalState.currentState))
 				{
 					lastFinalStateLength = next - start;
-					lastFinalStateToken = currentToken;
 					lastFinalStateState = internalState.currentState;
+					lastFinalStateToken = lastFinalStateState == -1 ? -1 : walker.definition.stateTokens[lastFinalStateState];
 				}
 			}
 
@@ -265,6 +266,8 @@ Incremental recognition of extended tokens
 #define ERROR_MESSAGE_PREFIX L"vl::regex::RegexLexerColorizer_<T>::ColorizeExtendedTokens(const T*, vint, bool)#"
 			if (length == 0) return;
 			auto& state = internalState;
+			const auto& definition = walker.definition;
+			auto pure = definition.pure;
 			vint start = state.interTokenState ? WalkOneToken(input, length, 0, colorize) : 0;
 			vint offset = 0;
 			ObjectString<T> joined;
@@ -299,27 +302,26 @@ Incremental recognition of extended tokens
 					if (previous == 0)
 					{
 						state.firstScalarLength = 0;
-						if (walker.GetFinalToken(state.currentState) != -1)
+						if (pure->IsFinalState(state.currentState))
 							state.lastFinalState = state.currentState;
 					}
-					bool previousTokenStop = false;
 					for (vint i = start; i < length; i++)
 					{
-						vint token;
-						bool finalState;
-						walker.WalkDFA(input[i], state.currentState, token, finalState, previousTokenStop);
-						if (state.firstScalarLength == 0 && walker.readingLength == 0)
+						char32_t scalar;
+						if (walker.ReadInput(input[i], scalar) == 0) continue;
+						if (state.firstScalarLength == 0)
 							state.firstScalarLength = i + 1 - start;
-						if (previousTokenStop) break;
-						if (finalState)
+						state.currentState = pure->Transit(scalar, state.currentState);
+						if (state.currentState == -1) break;
+						if (pure->IsFinalState(state.currentState))
 						{
 							state.lastFinalState = state.currentState;
 							state.lastFinalLength = previous + (i + 1 - start);
 						}
 					}
 					CHECK_ERROR(walker.readingLength == 0, ERROR_MESSAGE_PREFIX L"The input must contain complete UTF sequences.");
-					bool complete = previousTokenStop || walker.definition.pure->IsDeadState(state.currentState);
-					if (!complete && (state.lastFinalState != state.currentState || walker.definition.canReachExtension[state.currentState]))
+					bool complete = pure->IsDeadState(state.currentState);
+					if (!complete && (state.lastFinalState != state.currentState || definition.canReachExtension[state.currentState]))
 					{
 						SaveFragment(input + start, length - start);
 						Report(length, walker.GetRelatedToken(state.currentState));
@@ -330,8 +332,8 @@ Incremental recognition of extended tokens
 					end = start + state.lastFinalLength;
 					// A zero-length checkpoint at an ordinary final state was reported by the previous call.
 					bool alreadyReported = end == start && state.lastFinalState != -1 && state.lastFinalState != GetStartState();
-					id = walker.GetFinalToken(state.lastFinalState);
-					bool extended = walker.IsExtendedFinalState(state.lastFinalState);
+					id = state.lastFinalState == -1 ? -1 : definition.stateTokens[state.lastFinalState];
+					bool extended = definition.IsExtendedToken(id);
 					if (complete)
 					{
 						state.currentState = GetStartState();
