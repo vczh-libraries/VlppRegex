@@ -129,7 +129,7 @@ ReplacerExpressionParser
 					CopyFrom(decoded, span, input, true);
 					input++;
 					char32_t literal;
-					if (!regex_internal::TryDecodeRegexLiteralEscape(*input, literal))
+					if (!regex_internal::TryDecodeRegexLiteralEscape(static_cast<char32_t>(*input), literal))
 					{
 						SyntaxError(L"Expected a literal escape.");
 					}

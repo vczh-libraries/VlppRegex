@@ -70,9 +70,10 @@ RegexLexerWalker_<T> (ReadInput)
 			else
 			{
 				static_assert(encoding::UtfConversion<T>::BufferLength <= 6);
-				if (readingLength == 0 && static_cast<char32_t>(input) < 0x80)
+				auto codeUnit = static_cast<char32_t>(input);
+				if (readingLength == 0 && codeUnit < 0x80)
 				{
-					scalar = input;
+					scalar = codeUnit;
 					return 1;
 				}
 				CHECK_ERROR(
