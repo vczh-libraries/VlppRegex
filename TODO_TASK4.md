@@ -3,5 +3,8 @@
   - Do a one time copy from `GacUI\Release\GacUI.cpp` to `VlppRegex\Test\Resources\GacUI.cpp`, it could be accessed by `GetTestResourcePath` in the unit test.
   - Make up a C++ tokenizer, perform `RegexTokens` and `RegexLexerColorizer` on it. No need to pass any user callback, just run through the end and see how many time it consumed.
   - For `RegexTokens`, read the file into a string, and then begin the timer, call the enumerator to the end and stop the timer, do not collect tokens so that storing them won't be a noise.
-  - For `RegexColorizer`, break the file into lines, and then begin the timer, colorizer each line and stop the timer. In order to reduce noise, you are going to find the longest line so that you can make up a color buffer for reusing.
+  - For `RegexColorizer`, read the file into a string, prepare buffers, and then begin the timer, colorizer each line and stop the timer.
+    - You need to make an `Array` of wchar_t* and vint pair to record the range of each lines.
+    - You need to make a color buffer using `Array` and use the array above, there might be wasting spaces for CrLf characters no need to care.
+    - Each range will be passed to the colorizer as a line.
   - To make sure the token definition is good, you can store tokenizer results in `VlppRegex\Test\Output` and verify the file content. But once the verification is done, you are going to delete this file, and do not keep any code about it in the unit test. GacUI.cpp is a huge file, I would expect for nearly one million tokens.
