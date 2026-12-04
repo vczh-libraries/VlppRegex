@@ -175,6 +175,7 @@ Tokenizer
 			/// For example, a C++ literal string R"tag(the conteng)tag".
 			/// It is recommended to add a token for <b>R"tag(</b>,
 			/// and then use this extend proc to search for a <b>)tag"</b> to complete the token.
+			/// <b>IMPORTANT</b>: this feature could be implemented using extended tokens, here is just an example about how to write an equivalent extend proc.
 			/// </p>
 			/// <p>
 			/// <b>Important</b>:
