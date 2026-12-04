@@ -8,6 +8,49 @@ Licensed under https://github.com/vczh-libraries/License
 
 namespace vl
 {
+	namespace regex_internal
+	{
+/***********************************************************************
+DelimiterSearch
+***********************************************************************/
+
+		template<typename T>
+		vint AdvanceDelimiterPrefix(const T* text, const collections::Array<vint>& prefixes, vint matched, T unit)
+		{
+			while (matched > 0 && text[matched] != unit) matched = prefixes[matched - 1];
+			return text[matched] == unit ? matched + 1 : matched;
+		}
+
+		template<typename T>
+		DelimiterSearch<T>::DelimiterSearch(vint id, const ObjectString<T>& text)
+			: tokenId(id), delimiter(text)
+		{
+			if (text.Length() > 0)
+			{
+				auto prefixes = Ptr(new collections::Array<vint>(text.Length()));
+				auto& table = *prefixes.Obj();
+				table[0] = 0;
+				for (vint i = 1; i < text.Length(); i++)
+				{
+					table[i] = AdvanceDelimiterPrefix(text.Buffer(), table, table[i - 1], text[i]);
+				}
+				prefixLengths = prefixes;
+			}
+		}
+
+		template<typename T>
+		vint DelimiterSearch<T>::Read(const T* input, vint length)
+		{
+			if (delimiter.Length() == 0) return 0;
+			for (vint i = 0; i < length; i++)
+			{
+				matchedPrefixLength = AdvanceDelimiterPrefix(delimiter.Buffer(), *prefixLengths.Obj(), matchedPrefixLength, input[i]);
+				if (matchedPrefixLength == delimiter.Length()) return i + 1;
+			}
+			return -1;
+		}
+	}
+
 	namespace regex
 	{
 		using namespace collections;
@@ -250,6 +293,37 @@ RegexLexerWalker_<T>
 		}
 
 		template<typename T>
+		bool RegexLexerWalker_<T>::ReadToken(const T* input, vint length, RegexProcessingToken& token)const
+		{
+			PureResult match;
+			token.completeToken = true;
+			if (definition.pure->MatchHead(input, input, match))
+			{
+				token.token = definition.stateTokens[match.finalState];
+				token.length = match.length;
+				if (definition.IsExtendedToken(token.token))
+				{
+					auto search = BeginExtended(match.finalState, input, match.length);
+					auto consumed = FindPostfix(input + match.length, length - match.length, match.finalState, search);
+					token.length = consumed == -1 ? 0 : match.length + consumed;
+				}
+				if (token.length > 0) return true;
+			}
+			else if (vint id = GetRelatedToken(match.terminateState); id != -1)
+			{
+				token.token = id;
+				token.length = match.length;
+				token.completeToken = false;
+				return !definition.IsExtendedToken(id);
+			}
+
+			char32_t scalar;
+			token.token = -1;
+			token.length = ReadScalar(input, length, scalar);
+			return false;
+		}
+
+		template<typename T>
 		bool RegexLexerWalker_<T>::IsClosedToken(const T* input, vint length, bool processExtendedToken)const
 		{
 			if (length == 0) return false;
@@ -284,11 +358,22 @@ RegexLexerWalker_<T>
 		{
 			return IsClosedToken(ObjectString<T>::Unmanaged(input), processExtendedToken);
 		}
+	}
 
 /***********************************************************************
 Template Instantiation
 ***********************************************************************/
 
+	namespace regex_internal
+	{
+		template struct DelimiterSearch<wchar_t>;
+		template struct DelimiterSearch<char8_t>;
+		template struct DelimiterSearch<char16_t>;
+		template struct DelimiterSearch<char32_t>;
+	}
+
+	namespace regex
+	{
 		template bool RegexLexerWalker_<wchar_t>::IsClosedToken<bool>(const wchar_t*, bool)const;
 		template bool RegexLexerWalker_<char8_t>::IsClosedToken<bool>(const char8_t*, bool)const;
 		template bool RegexLexerWalker_<char16_t>::IsClosedToken<bool>(const char16_t*, bool)const;

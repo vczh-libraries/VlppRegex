@@ -13,19 +13,6 @@ namespace vl
 	namespace regex_internal
 	{
 		class PureInterpretor;
-
-		template<typename T>
-		struct DelimiterSearch
-		{
-			vint									tokenId;
-			ObjectString<T>							delimiter;
-			Ptr<const collections::Array<vint>>		prefixLengths;
-			vint									matchedPrefixLength = 0;
-
-			DelimiterSearch(vint id, const ObjectString<T>& text);
-			// Returns the number of units through the first delimiter, or -1 to continue in the next buffer.
-			vint									Read(const T* input, vint length);
-		};
 	}
 
 	namespace regex
@@ -441,14 +428,6 @@ Tokenizer
 /***********************************************************************
 Template Instantiation
 ***********************************************************************/
-
-	namespace regex_internal
-	{
-		extern template struct DelimiterSearch<wchar_t>;
-		extern template struct DelimiterSearch<char8_t>;
-		extern template struct DelimiterSearch<char16_t>;
-		extern template struct DelimiterSearch<char32_t>;
-	}
 
 	namespace regex
 	{

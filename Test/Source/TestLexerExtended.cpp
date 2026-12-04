@@ -12,12 +12,12 @@ namespace ExtendedLexerTests
 	};
 
 	template<typename T>
-	void AssertTokens(const RegexLexer_<T>& lexer, const WString& input, std::initializer_list<ExpectedToken> expected)
+	void AssertTokens(const RegexLexer_<T>& lexer, const WString& input, std::initializer_list<ExpectedToken> expected, RegexProc proc = {})
 	{
 		for (bool enumerate : {true, false})
 		{
 			List<RegexToken> tokens;
-			auto parsed = lexer.Parse(input, {}, 42);
+			auto parsed = lexer.Parse(input, proc, 42);
 			if (enumerate) CopyFrom(tokens, parsed);
 			else parsed.ReadToEnd(tokens);
 			TEST_ASSERT(tokens.Count() == (vint)expected.size());
@@ -79,13 +79,24 @@ namespace ExtendedLexerTests
 			TEST_ASSERT(copiedWalker.WalkExtended(scalar[i], state, copiedSearch) == last);
 		}
 
-		auto text = scalar + ObjectString<T>::FromChar(':') + scalar + ObjectString<T>::FromChar('!');
+		auto text = scalar + ObjectString<T>::FromChar('\n') + scalar + ObjectString<T>::FromChar('!');
 		vint extendedLength = scalar.Length() * 2 + 1;
-		List<RegexToken_<T>> tokens;
-		lexer.Parse(text).ReadToEnd(tokens);
-		TEST_ASSERT(tokens.Count() == 2);
-		TEST_ASSERT(tokens[0].token == 0 && tokens[0].start == 0 && tokens[0].length == extendedLength);
-		TEST_ASSERT(tokens[1].token == 1 && tokens[1].start == extendedLength && tokens[1].length == 1);
+		for (bool enumerate : {true, false})
+		{
+			List<RegexToken_<T>> tokens;
+			auto parsed = lexer.Parse(text, {}, 42);
+			if (enumerate) CopyFrom(tokens, parsed);
+			else parsed.ReadToEnd(tokens);
+			TEST_ASSERT(tokens.Count() == 2);
+			const auto& extended = tokens[0];
+			TEST_ASSERT(extended.token == 0 && extended.completeToken && extended.codeIndex == 42);
+			TEST_ASSERT(extended.reading == text.Buffer() && extended.start == 0 && extended.length == extendedLength);
+			TEST_ASSERT(extended.rowStart == 0 && extended.columnStart == 0 && extended.rowEnd == 1 && extended.columnEnd == scalar.Length() - 1);
+			const auto& next = tokens[1];
+			TEST_ASSERT(next.token == 1 && next.completeToken && next.codeIndex == 42);
+			TEST_ASSERT(next.reading == text.Buffer() + extendedLength && next.start == extendedLength && next.length == 1);
+			TEST_ASSERT(next.rowStart == 1 && next.columnStart == scalar.Length() && next.rowEnd == 1 && next.columnEnd == scalar.Length());
+		}
 		Callbacks log;
 		auto colorizer = lexer.Colorize(log.ColorProc<T>());
 		colorizer.Colorize(text.Buffer(), text.Length());
@@ -137,11 +148,15 @@ TEST_FILE
 
 		List<RegexTokenDefinition> definitions;
 		definitions.Add({ L"(?a|abbbz)", L"b" });
+		definitions.Add({ L"b", {} });
+		definitions.Add({ L"!", {} });
 		RegexLexer alternatives(definitions);
 		auto alternativeWalker = alternatives.Walk();
 		const wchar_t lookahead[] = { L'a', L'b', L'b', L'!' };
 		TEST_ASSERT(!alternativeWalker.IsClosedToken(lookahead, 3, true));
 		TEST_ASSERT(alternativeWalker.IsClosedToken(lookahead, 4, true));
+		AssertTokens(alternatives, L"abb!", { {0, L"ab"}, {1, L"b"}, {2, L"!"} });
+		AssertTokens(alternatives, L"abb", { {0, L"ab"}, {1, L"b"} });
 	});
 
 	TEST_CASE(L"Only extended accepting states can step a postfix search")
@@ -272,6 +287,36 @@ TEST_FILE
 		AssertTokens(lexer, L":x!", { {1, L":x"}, {0, L"!"} });
 	});
 
+	TEST_CASE(L"Whole-input matching resolves incomplete openers before punctuation and at EOF")
+	{
+		for (WString postfix : { L"", L"end" })
+		{
+			List<RegexTokenDefinition> definitions;
+			definitions.Add({ L"ABC", postfix });
+			definitions.Add({ L"!", {} });
+			RegexLexer lexer(definitions);
+			vint incompleteCalls = 0;
+			RegexProc proc;
+			proc.argument = &incompleteCalls;
+			proc.extendProc = [](void* argument, const wchar_t*, vint length, bool completeText, RegexProcessingToken& token)
+			{
+				if (token.token != 0) return;
+				TEST_ASSERT(length == -1 && completeText && token.interTokenState == nullptr);
+				TEST_ASSERT(token.start == 0 && token.length == 2 && !token.completeToken);
+				++*static_cast<vint*>(argument);
+			};
+			vint callsPerInput = postfix.Length() == 0 ? 2 : 0;
+			AssertTokens(lexer, L"AB", { {0, L"AB", false} }, proc);
+			TEST_ASSERT(incompleteCalls == callsPerInput);
+			AssertTokens(lexer, L"AB!", { {0, L"AB", false}, {1, L"!"} }, proc);
+			TEST_ASSERT(incompleteCalls == 2 * callsPerInput);
+		}
+
+		List<WString> numbers;
+		numbers.Add(L"/d+");
+		AssertTokens(RegexLexer(numbers), L"7", { {0, L"7"} });
+	});
+
 	TEST_CASE(L"A captured scalar supplies the UTF-8 delimiter and the error width")
 	{
 		List<RegexTokenDefinition_<char32_t>> definitions;
@@ -332,10 +377,55 @@ TEST_FILE
 			});
 			AssertTokens(lexer, L"/*x", { {-1, L"/"}, {Punctuation, L"*"}, {Identifier, L"x"} });
 			AssertTokens(lexer, L"/*/", { {-1, L"/"}, {Punctuation, L"*"}, {Punctuation, L"/"} });
-			List<RegexTokenDefinition> partial;
-			partial.Add({ L"ABC", L"end" });
-			RegexLexer partialLexer(partial);
-			AssertTokens(partialLexer, L"AB", { {0, L"AB", false} });
+		});
+
+		TEST_CASE(L"Lookahead retains callback edits for clones and discard predicates")
+		{
+			WString input = L"??\n/*x*/!7";
+			struct Context
+			{
+				const wchar_t* start;
+				vint comments = 0;
+			} context{ input.Buffer() };
+			RegexProc proc;
+			proc.argument = &context;
+			proc.extendProc = [](void* argument, const wchar_t* reading, vint length, bool completeText, RegexProcessingToken& token)
+			{
+				auto& context = *static_cast<Context*>(argument);
+				TEST_ASSERT(reading == context.start + token.start);
+				TEST_ASSERT(length == -1 && completeText && !token.interTokenState);
+				if (token.token != Comment) return;
+				TEST_ASSERT(token.start == 3 && token.length == 5 && token.completeToken);
+				TEST_ASSERT(reading[token.length] == L'!');
+				context.comments++;
+				token.token = Modified;
+				token.length++;
+				token.completeToken = false;
+			};
+
+			auto enumerator = Ptr(lexer.Parse(input, proc, 42).CreateEnumerator());
+			TEST_ASSERT(enumerator->Next() && context.comments == 1);
+			const auto& error = enumerator->Current();
+			TEST_ASSERT(error.token == -1 && error.length == 3 && error.reading == input.Buffer());
+			TEST_ASSERT(error.rowEnd == 0 && error.columnEnd == 2);
+			auto clone = Ptr(enumerator->Clone());
+			for (auto reader : { enumerator.Obj(), clone.Obj() })
+			{
+				TEST_ASSERT(reader->Next() && reader->Index() == 1);
+				const auto& comment = reader->Current();
+				TEST_ASSERT(comment.token == Modified && !comment.completeToken && comment.codeIndex == 42);
+				TEST_ASSERT(comment.start == 3 && comment.length == 6 && comment.reading == input.Buffer() + 3);
+				TEST_ASSERT(comment.rowStart == 1 && comment.columnStart == 0 && comment.rowEnd == 1 && comment.columnEnd == 5);
+				TEST_ASSERT(reader->Next() && reader->Current().token == Number && reader->Current().start == 9);
+				TEST_ASSERT(!reader->Next());
+			}
+			TEST_ASSERT(context.comments == 1);
+
+			List<RegexToken> kept;
+			lexer.Parse(input, proc, 42).ReadToEnd(kept, [](vint id) { return id == Modified; });
+			TEST_ASSERT(context.comments == 2 && kept.Count() == 2);
+			TEST_ASSERT(kept[0].token == -1 && kept[0].length == 3);
+			TEST_ASSERT(kept[1].token == Number && kept[1].start == 9 && kept[1].reading == input.Buffer() + 9);
 		});
 
 		TEST_CASE(L"Walker accepts both openers and each parse uses its own tag")

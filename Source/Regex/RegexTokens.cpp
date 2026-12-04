@@ -3,58 +3,13 @@ Author: Zihan Chen (vczh)
 Licensed under https://github.com/vczh-libraries/License
 ***********************************************************************/
 
-#include "RegexTokens.h"
-#include "RegexPure.h"
+#include "RegexLexerWalker.h"
 
 namespace vl
 {
-	namespace regex_internal
-	{
-/***********************************************************************
-DelimiterSearch
-***********************************************************************/
-
-		template<typename T>
-		vint AdvanceDelimiterPrefix(const T* text, const collections::Array<vint>& prefixes, vint matched, T unit)
-		{
-			while (matched > 0 && text[matched] != unit) matched = prefixes[matched - 1];
-			return text[matched] == unit ? matched + 1 : matched;
-		}
-
-		template<typename T>
-		DelimiterSearch<T>::DelimiterSearch(vint id, const ObjectString<T>& text)
-			: tokenId(id), delimiter(text)
-		{
-			if (text.Length() > 0)
-			{
-				auto prefixes = Ptr(new collections::Array<vint>(text.Length()));
-				auto& table = *prefixes.Obj();
-				table[0] = 0;
-				for (vint i = 1; i < text.Length(); i++)
-				{
-					table[i] = AdvanceDelimiterPrefix(text.Buffer(), table, table[i - 1], text[i]);
-				}
-				prefixLengths = prefixes;
-			}
-		}
-
-		template<typename T>
-		vint DelimiterSearch<T>::Read(const T* input, vint length)
-		{
-			if (delimiter.Length() == 0) return 0;
-			for (vint i = 0; i < length; i++)
-			{
-				matchedPrefixLength = AdvanceDelimiterPrefix(delimiter.Buffer(), *prefixLengths.Obj(), matchedPrefixLength, input[i]);
-				if (matchedPrefixLength == delimiter.Length()) return i + 1;
-			}
-			return -1;
-		}
-	}
-
 	namespace regex
 	{
 		using namespace collections;
-		using namespace regex_internal;
 
 /***********************************************************************
 RegexTokens_<T>
@@ -67,7 +22,7 @@ RegexTokens_<T>
 			RegexToken_<T>			token;
 			vint					index = -1;
 
-			RegexLexerDefinitionRef	definition;
+			RegexLexerWalker_<T>	walker;
 			const T*				start;
 			const T*				end;
 			vint					codeIndex;
@@ -83,7 +38,7 @@ RegexTokens_<T>
 			RegexTokenEnumerator(const RegexTokenEnumerator& enumerator)
 				: token(enumerator.token)
 				, index(enumerator.index)
-				, definition(enumerator.definition)
+				, walker(enumerator.walker)
 				, start(enumerator.start)
 				, end(enumerator.end)
 				, codeIndex(enumerator.codeIndex)
@@ -97,8 +52,7 @@ RegexTokens_<T>
 			}
 
 			RegexTokenEnumerator(const RegexLexerDefinitionRef& _definition, const ObjectString<T>& code, vint _codeIndex, RegexProc_<T> _proc)
-				:index(-1)
-				, definition(_definition)
+				: walker(_definition)
 				, start(code.Buffer())
 				, end(start + code.Length())
 				, codeIndex(_codeIndex)
@@ -145,60 +99,26 @@ RegexTokens_<T>
 				token.columnEnd = columnStart;
 				token.codeIndex = codeIndex;
 
-				PureResult result;
 				while (*reading)
 				{
-					vint id = -1;
-					bool completeToken = true;
-					if (definition.pure->MatchHead(reading, start, result))
+					RegexProcessingToken result(reading - start, 0, -1, true, nullptr);
+					bool canExtend = walker.ReadToken(reading, end - reading, result);
+					if (canExtend && proc.extendProc)
 					{
-						id = definition.stateTokens[result.finalState];
-						if (definition.IsExtendedToken(id))
-						{
-							DelimiterSearch<T> search(id, definition.GetExtendedTokenPostfix<T>(id, reading, result.length));
-							auto body = reading + result.length;
-							auto consumed = search.Read(body, end - body);
-							if (consumed == -1 || result.length + consumed == 0) id = -1;
-							else result.length += consumed;
-						}
-					}
-					else if (result.terminateState != -1)
-					{
-						vint state = definition.pure->GetRelatedFinalState(result.terminateState);
-						if (state != -1)
-						{
-							id = definition.stateTokens[state];
-							completeToken = false;
-						}
-					}
-
-					if (id == -1)
-					{
-						encoding::UtfStringRangeToStringRangeReader<T, char32_t> reader(reading, end - reading);
-						reader.Read();
-						result.length = reader.SourceCluster().size;
-						CHECK_ERROR(result.length > 0, L"RegexTokenEnumerator::Next()#The input must contain valid, complete UTF sequences.");
-					}
-					else if (proc.extendProc && (completeToken || !definition.IsExtendedToken(id)))
-					{
-						RegexProcessingToken token(result.start, result.length, id, completeToken, nullptr);
-						proc.extendProc(proc.argument, reading, -1, true, token);
+						proc.extendProc(proc.argument, reading, -1, true, result);
 #if _DEBUG
-						CHECK_ERROR(token.interTokenState == nullptr, L"RegexTokenEnumerator::Next()#The extendProc is only allowed to create interTokenState in RegexLexerColorizer.");
+						CHECK_ERROR(result.interTokenState == nullptr, L"RegexTokenEnumerator::Next()#The extendProc is only allowed to create interTokenState in RegexLexerColorizer.");
 #endif
-						result.length = token.length;
-						id = token.token;
-						completeToken = token.completeToken;
 					}
 
 					if (token.token == -2)
 					{
 						token.start = result.start;
 						token.length = result.length;
-						token.token = id;
-						token.completeToken = completeToken;
+						token.token = result.token;
+						token.completeToken = result.completeToken;
 					}
-					else if (token.token == id && id == -1)
+					else if (token.token == -1 && result.token == -1)
 					{
 						token.length += result.length;
 					}
@@ -209,8 +129,8 @@ RegexTokens_<T>
 						cacheToken.start = result.start;
 						cacheToken.length = result.length;
 						cacheToken.codeIndex = codeIndex;
-						cacheToken.token = id;
-						cacheToken.completeToken = completeToken;
+						cacheToken.token = result.token;
+						cacheToken.completeToken = result.completeToken;
 					}
 					reading += result.length;
 
@@ -301,14 +221,6 @@ RegexTokens_<T>
 /***********************************************************************
 Template Instantiation
 ***********************************************************************/
-
-	namespace regex_internal
-	{
-		template struct DelimiterSearch<wchar_t>;
-		template struct DelimiterSearch<char8_t>;
-		template struct DelimiterSearch<char16_t>;
-		template struct DelimiterSearch<char32_t>;
-	}
 
 	namespace regex
 	{

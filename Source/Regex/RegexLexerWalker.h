@@ -10,6 +10,22 @@ Licensed under https://github.com/vczh-libraries/License
 
 namespace vl
 {
+	namespace regex_internal
+	{
+		template<typename T>
+		struct DelimiterSearch
+		{
+			vint									tokenId;
+			ObjectString<T>							delimiter;
+			Ptr<const collections::Array<vint>>		prefixLengths;
+			vint									matchedPrefixLength = 0;
+
+			DelimiterSearch(vint id, const ObjectString<T>& text);
+			// Returns the number of units through the first delimiter, or -1 to continue in the next buffer.
+			vint									Read(const T* input, vint length);
+		};
+	}
+
 	namespace regex
 	{
 		template<typename T>
@@ -89,6 +105,7 @@ RegexLexerWalker
 		{
 			template<typename U> friend class RegexLexer_;
 			template<typename U> friend class RegexLexerColorizer_;
+			template<typename U> friend class RegexTokenEnumerator;
 		public:
 			using ExtendedState = regex_internal::DelimiterSearch<char32_t>;
 
@@ -115,6 +132,8 @@ RegexLexerWalker
 			vint									GetFinalToken(vint state)const;
 			OpenerStatus							ScanOpener(const T* input, vint length, vint previousLength, OpenerState& opener)const;
 			vint									FindPostfix(const T* input, vint length, vint state, ExtendedState& searchingState)const;
+			// Recognize one token in a nonempty, zero-terminated suffix. Return true if extendProc may process it.
+			bool									ReadToken(const T* input, vint length, RegexProcessingToken& token)const;
 
 			RegexLexerWalker_(const RegexLexerDefinitionRef& _definition);
 		public:
@@ -278,11 +297,22 @@ RegexLexerWalker
 		};
 
 		using RegexLexerWalker = RegexLexerWalker_<wchar_t>;
+	}
 
 /***********************************************************************
 Template Instantiation
 ***********************************************************************/
 
+	namespace regex_internal
+	{
+		extern template struct DelimiterSearch<wchar_t>;
+		extern template struct DelimiterSearch<char8_t>;
+		extern template struct DelimiterSearch<char16_t>;
+		extern template struct DelimiterSearch<char32_t>;
+	}
+
+	namespace regex
+	{
 		extern template bool RegexLexerWalker_<wchar_t>::IsClosedToken<bool>(const wchar_t*, bool)const;
 		extern template bool RegexLexerWalker_<char8_t>::IsClosedToken<bool>(const char8_t*, bool)const;
 		extern template bool RegexLexerWalker_<char16_t>::IsClosedToken<bool>(const char16_t*, bool)const;
