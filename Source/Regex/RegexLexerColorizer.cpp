@@ -4,6 +4,7 @@ Licensed under https://github.com/vczh-libraries/License
 ***********************************************************************/
 
 #include "RegexLexerColorizer.h"
+#include "RegexPure.h"
 
 namespace vl
 {
@@ -261,6 +262,7 @@ Incremental recognition of extended tokens
 		template<typename T>
 		void RegexLexerColorizer_<T>::ColorizeExtendedTokens(const T* input, vint length, bool colorize)
 		{
+#define ERROR_MESSAGE_PREFIX L"vl::regex::RegexLexerColorizer_<T>::ColorizeExtendedTokens(const T*, vint, bool)#"
 			if (length == 0) return;
 			auto& state = internalState;
 			vint start = state.interTokenState ? WalkOneToken(input, length, 0, colorize) : 0;
@@ -294,12 +296,30 @@ Incremental recognition of extended tokens
 				if (!state.delimiterSearch)
 				{
 					vint previous = state.tokenText ? state.tokenText->totalLength : 0;
-					typename Walker::OpenerState opener{ state.currentState, state.lastFinalState, state.lastFinalLength };
-					auto status = walker.ScanOpener(input + start, length - start, previous, opener);
-					state.currentState = opener.currentState;
-					state.lastFinalState = opener.lastFinalState;
-					state.lastFinalLength = opener.lastFinalLength;
-					if (status == Walker::OpenerStatus::Pending)
+					if (previous == 0)
+					{
+						state.firstScalarLength = 0;
+						if (walker.GetFinalToken(state.currentState) != -1)
+							state.lastFinalState = state.currentState;
+					}
+					bool previousTokenStop = false;
+					for (vint i = start; i < length; i++)
+					{
+						vint token;
+						bool finalState;
+						walker.WalkDFA(input[i], state.currentState, token, finalState, previousTokenStop);
+						if (state.firstScalarLength == 0 && walker.readingLength == 0)
+							state.firstScalarLength = i + 1 - start;
+						if (previousTokenStop) break;
+						if (finalState)
+						{
+							state.lastFinalState = state.currentState;
+							state.lastFinalLength = previous + (i + 1 - start);
+						}
+					}
+					CHECK_ERROR(walker.readingLength == 0, ERROR_MESSAGE_PREFIX L"The input must contain complete UTF sequences.");
+					bool complete = previousTokenStop || walker.definition.pure->IsDeadState(state.currentState);
+					if (!complete && (state.lastFinalState != state.currentState || walker.definition.canReachExtension[state.currentState]))
 					{
 						SaveFragment(input + start, length - start);
 						Report(length, walker.GetRelatedToken(state.currentState));
@@ -312,7 +332,7 @@ Incremental recognition of extended tokens
 					bool alreadyReported = end == start && state.lastFinalState != -1 && state.lastFinalState != GetStartState();
 					id = walker.GetFinalToken(state.lastFinalState);
 					bool extended = walker.IsExtendedFinalState(state.lastFinalState);
-					if (status == Walker::OpenerStatus::Complete)
+					if (complete)
 					{
 						state.currentState = GetStartState();
 						if (!extended) state.lastFinalState = -1;
@@ -321,7 +341,7 @@ Incremental recognition of extended tokens
 					if (alreadyReported) continue;
 					if (extended)
 					{
-						state.delimiterSearch = walker.BeginExtended(state.lastFinalState, input + start, end - start);
+						state.delimiterSearch = typename Walker::ExtendedState(walker, state.lastFinalState, input + start, end - start);
 					}
 				}
 
@@ -329,15 +349,19 @@ Incremental recognition of extended tokens
 				{
 					auto search = state.delimiterSearch.Value();
 					id = search.tokenId;
-					vint consumed = walker.FindPostfix(input + end, length - end, state.lastFinalState, search);
-					if (consumed == -1)
+					bool complete = search.delimiter.Length() == 0;
+					while (!complete && end < length)
 					{
+						complete = walker.WalkExtended(input[end++], state.lastFinalState, search);
+					}
+					if (!complete)
+					{
+						CHECK_ERROR(walker.readingLength == 0, ERROR_MESSAGE_PREFIX L"The input must contain complete UTF sequences.");
 						state.delimiterSearch = std::move(search);
 						if (proc.extendProc) SaveFragment(input + start, length - start);
 						Report(length, id);
 						return;
 					}
-					end += consumed;
 					state.delimiterSearch.Reset();
 					state.lastFinalState = -1;
 					IncludeHistory(end);
@@ -345,8 +369,7 @@ Incremental recognition of extended tokens
 
 				if (end == start)
 				{
-					char32_t scalar;
-					end += Walker::ReadScalar(input + start, length - start, scalar);
+					end += state.firstScalarLength;
 					id = -1;
 				}
 				else if (id != -1 && proc.extendProc)
@@ -365,6 +388,7 @@ Incremental recognition of extended tokens
 				Report(end, id);
 				start = end;
 			}
+#undef ERROR_MESSAGE_PREFIX
 		}
 
 		template<typename T>

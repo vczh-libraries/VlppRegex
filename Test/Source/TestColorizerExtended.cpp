@@ -16,6 +16,31 @@ namespace ExtendedLexerTests
 			{raw.Length() + 1, comment.Length(), Comment}, {text.Length() - 1, 1, Punctuation},
 		});
 	}
+
+	template<typename T>
+	void AssertSavedPass(const RegexLexer& lexer, const ObjectString<T>& scalar)
+	{
+		Callbacks log;
+		auto colorizer = lexer.Colorize(log.ColorProc<T>());
+		const T suffix[] = { 'A', 'x', '!' };
+		auto last = scalar.Length() - 1;
+		for (vint i = 0; i < last; i++) colorizer.Pass(scalar[i]);
+		auto saved = colorizer.GetInternalState();
+		TEST_ASSERT(saved.readingLength == last);
+
+		colorizer.Pass(scalar[last]);
+		colorizer.Colorize(suffix, 3);
+		log.AssertSpans({ {0, 2, 0}, {2, 1, 1} });
+
+		colorizer.SetInternalState(saved);
+		colorizer.Pass(scalar[last]);
+		colorizer.Colorize(suffix + 2, 1);
+		log.AssertSpans({ {0, 1, 1} });
+
+		auto unrecognized = scalar + ObjectString<T>::FromChar('!');
+		colorizer.Colorize(unrecognized.Buffer(), unrecognized.Length());
+		log.AssertSpans({ {0, scalar.Length(), -1}, {scalar.Length(), 1, 1} });
+	}
 }
 
 TEST_FILE
@@ -91,6 +116,13 @@ TEST_FILE
 		AssertColorEncoding(lexer, wtou8(raw), wtou8(comment));
 		AssertColorEncoding(lexer, wtou16(raw), wtou16(comment));
 		AssertColorEncoding(lexer, wtou32(raw), wtou32(comment));
+
+		List<RegexTokenDefinition> definitions;
+		definitions.Add({ L"\U0001F600A", L"x" });
+		definitions.Add({ L"!", {} });
+		RegexLexer scalarLexer(definitions);
+		AssertSavedPass(scalarLexer, U8String(u8"\U0001F600"));
+		AssertSavedPass(scalarLexer, U16String(u"\U0001F600"));
 	});
 
 	TEST_CASE(L"Split comment closer with only a color callback")

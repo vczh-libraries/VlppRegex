@@ -57,9 +57,7 @@ namespace ExtendedLexerTests
 	{
 		auto walker = lexer.template Walk<T>();
 		vint state = WalkOpener(walker, scalar);
-		auto search = walker.BeginExtended(state, scalar.Buffer(), scalar.Length());
-		auto scalarSearch = search;
-		TEST_ASSERT(walker.WalkScalarExtended(U'\U0001F600', state, scalarSearch));
+		typename RegexLexerWalker_<T>::ExtendedState search(walker, state, scalar.Buffer(), scalar.Length());
 
 		vint middle = scalar.Length() / 2;
 		for (vint i = 0; i < middle; i++)
@@ -115,6 +113,70 @@ namespace ExtendedLexerTests
 		AssertScalarPostfix(lexer, U16String(u"\U0001F600"));
 		AssertScalarPostfix(lexer, U32String(U"\U0001F600"));
 	}
+
+	template<typename T>
+	void AssertProbePreservesScalar(const RegexLexer& lexer, const ObjectString<T>& scalar)
+	{
+		const T openProbe[] = { '7', '7' };
+		const T closedProbe[] = { '@', 'x' };
+		for (bool extended : {false, true})
+		{
+			for (bool closed : {false, true})
+			{
+				auto probe = closed ? closedProbe : openProbe;
+				auto walker = lexer.Walk<T>();
+				auto state = walker.GetStartState();
+				auto last = scalar.Length() - 1;
+				for (vint i = 0; i < last; i++) state = walker.WalkDFA(scalar[i], state);
+				auto control = walker;
+				auto controlState = state;
+				TEST_ASSERT(walker.IsClosedToken(probe, 2, extended) == closed);
+				if constexpr (std::is_same_v<T, char16_t>)
+				{
+					const T invalidPair[] = { scalar[0], '!' };
+					TEST_ERROR(walker.IsClosedToken(invalidPair, 2, extended));
+				}
+
+				vint id, controlId;
+				bool final, stopped, controlFinal, controlStopped;
+				walker.WalkDFA(scalar[last], state, id, final, stopped);
+				control.WalkDFA(scalar[last], controlState, controlId, controlFinal, controlStopped);
+				TEST_ASSERT(state == controlState && id == controlId && final == controlFinal && stopped == controlStopped);
+				TEST_ASSERT(final && !stopped && id == 0 && walker.IsExtendedFinalState(state));
+
+				typename RegexLexerWalker_<T>::ExtendedState search(walker, state, scalar.Buffer(), scalar.Length());
+				TEST_ASSERT(!walker.WalkExtended(T('k'), state, search));
+				for (vint i = 0; i < last; i++)
+				{
+					TEST_ASSERT(!walker.WalkExtended(scalar[i], state, search));
+					TEST_ASSERT(search.matchedPrefixLength == 1);
+				}
+				auto postfixControl = walker;
+				auto controlSearch = search;
+				TEST_ASSERT(walker.IsClosedToken(probe, 2, extended) == closed);
+				TEST_ASSERT(walker.WalkExtended(scalar[last], state, search));
+				TEST_ASSERT(postfixControl.WalkExtended(scalar[last], state, controlSearch));
+				TEST_ASSERT(search.matchedPrefixLength == controlSearch.matchedPrefixLength);
+			}
+		}
+	}
+
+	template<typename T>
+	void AssertIncompleteBeforeScalar(const RegexLexer& lexer, const ObjectString<T>& text, vint scalarLength)
+	{
+		for (bool enumerate : {true, false})
+		{
+			List<RegexToken_<T>> tokens;
+			auto parsed = lexer.Parse(text);
+			if (enumerate) CopyFrom(tokens, parsed);
+			else parsed.ReadToEnd(tokens);
+			TEST_ASSERT(tokens.Count() == 2);
+			TEST_ASSERT(tokens[0].token == 0 && !tokens[0].completeToken);
+			TEST_ASSERT(tokens[0].start == 0 && tokens[0].length == 2 && tokens[0].reading == text.Buffer());
+			TEST_ASSERT(tokens[1].token == 1 && tokens[1].completeToken);
+			TEST_ASSERT(tokens[1].start == 2 && tokens[1].length == scalarLength && tokens[1].reading == text.Buffer() + 2);
+		}
+	}
 }
 
 TEST_FILE
@@ -131,10 +193,16 @@ TEST_FILE
 			TEST_ASSERT(walker.IsClosedToken(text) == dfa);
 			TEST_ASSERT(walker.IsClosedToken(text, false) == dfa);
 			TEST_ASSERT(walker.IsClosedToken(text, true) == extended);
+			TEST_ASSERT(walker.IsClosedToken(text.Buffer(), false) == dfa);
+			TEST_ASSERT(walker.IsClosedToken(text.Buffer(), true) == extended);
 			TEST_ASSERT(walker.IsClosedToken(&buffer[0], buffer.Count()) == dfa);
+			TEST_ASSERT(walker.IsClosedToken(&buffer[0], static_cast<int>(buffer.Count())) == dfa);
 			TEST_ASSERT(walker.IsClosedToken(&buffer[0], buffer.Count(), false) == dfa);
 			TEST_ASSERT(walker.IsClosedToken(&buffer[0], buffer.Count(), true) == extended);
 		};
+		TEST_ASSERT(!walker.IsClosedToken(WString()));
+		TEST_ASSERT(!walker.IsClosedToken(L"", false));
+		TEST_ASSERT(!walker.IsClosedToken(L"", true));
 		TEST_ASSERT(!walker.IsClosedToken(nullptr, 0, true));
 		Check(L"/*", true, false);
 		Check(L"/*x*", true, false);
@@ -153,6 +221,8 @@ TEST_FILE
 		RegexLexer alternatives(definitions);
 		auto alternativeWalker = alternatives.Walk();
 		const wchar_t lookahead[] = { L'a', L'b', L'b', L'!' };
+		TEST_ASSERT(!alternativeWalker.IsClosedToken(lookahead, 3));
+		TEST_ASSERT(alternativeWalker.IsClosedToken(lookahead, 4));
 		TEST_ASSERT(!alternativeWalker.IsClosedToken(lookahead, 3, true));
 		TEST_ASSERT(alternativeWalker.IsClosedToken(lookahead, 4, true));
 		AssertTokens(alternatives, L"abb!", { {0, L"ab"}, {1, L"b"}, {2, L"!"} });
@@ -164,42 +234,42 @@ TEST_FILE
 		RegexLexer lexer(Definitions());
 		auto walker = lexer.Walk();
 		auto state = WalkOpener(walker, WString(L"/*"));
-		auto search = walker.BeginExtended(state, L"/*", 2);
+		RegexLexerWalker::ExtendedState search(walker, state, L"/*", 2);
 		auto start = walker.GetStartState();
 		auto number = walker.WalkDFA(L'7', start);
+		TEST_ASSERT(walker.HasExtendedTokens());
+		TEST_ASSERT(walker.GetFinalToken(number) == Number);
+		TEST_ASSERT(walker.GetFinalToken(-1) == -1 && walker.GetFinalToken(start) == -1);
+		TEST_ASSERT(walker.GetFinalToken(1000000) == -1);
 		TEST_ASSERT(walker.GetRelatedToken(number) == Number);
 		for (vint invalid : {vint(-1), start, number})
 		{
 			TEST_ASSERT(!walker.IsExtendedFinalState(invalid));
 			TEST_ERROR(walker.WalkExtended(L'*', invalid, search));
-			TEST_ERROR(walker.WalkScalarExtended(U'*', invalid, search));
 		}
 	});
 
 	TEST_CASE(L"Captured scalar postfixes in every definition and input encoding")
 	{
+		static_assert(std::is_same_v<RegexLexerWalker::ExtendedState, regex_internal::DelimiterSearch>);
+		static_assert(std::is_same_v<RegexLexerWalker_<char8_t>::ExtendedState, RegexLexerWalker::ExtendedState>);
+		static_assert(std::is_same_v<RegexLexerWalker_<char16_t>::ExtendedState, RegexLexerWalker::ExtendedState>);
+		static_assert(std::is_same_v<RegexLexerWalker_<char32_t>::ExtendedState, RegexLexerWalker::ExtendedState>);
 		AssertDefinitionEncoding(L"(?\U0001F600)", L"(<$0>)", L"!");
 		AssertDefinitionEncoding(u8"(?\U0001F600)", u8"(<$0>)", u8"!");
 		AssertDefinitionEncoding(u"(?\U0001F600)", u"(<$0>)", u"!");
 		AssertDefinitionEncoding(U"(?\U0001F600)", U"(<$0>)", U"!");
 	});
 
-	TEST_CASE(L"An incomplete UTF-8 scalar preserves a partially matched postfix")
+	TEST_CASE(L"Closed-token probes preserve pending UTF-8 and UTF-16 DFA and postfix walks")
 	{
 		List<RegexTokenDefinition> definitions;
 		definitions.Add({ L"(?\U0001F600)", L"k(<$0>)" });
+		definitions.Add({ L"/d+", {} });
+		definitions.Add({ L"@", L"x" });
 		RegexLexer lexer(definitions);
-		auto walker = lexer.Walk<char8_t>();
-		U8String scalar = u8"\U0001F600";
-		auto state = WalkOpener(walker, scalar);
-		auto search = walker.BeginExtended(state, scalar.Buffer(), scalar.Length());
-		TEST_ASSERT(!walker.WalkExtended(u8'k', state, search));
-		for (vint i = 0; i + 1 < scalar.Length(); i++)
-		{
-			TEST_ASSERT(!walker.WalkExtended(scalar[i], state, search));
-			TEST_ASSERT(search.matchedPrefixLength == 1);
-		}
-		TEST_ASSERT(walker.WalkExtended(scalar[scalar.Length() - 1], state, search));
+		AssertProbePreservesScalar(lexer, U8String(u8"\U0001F600"));
+		AssertProbePreservesScalar(lexer, U16String(u"\U0001F600"));
 	});
 
 	TEST_CASE(L"Stop at the first overlapping postfix")
@@ -211,13 +281,17 @@ TEST_FILE
 		RegexLexer lexer(definitions);
 		auto walker = lexer.Walk();
 		vint state = WalkOpener(walker, WString(L"@"));
-		auto units = walker.BeginExtended(state, L"@", 1);
-		auto scalars = units;
+		RegexLexerWalker::ExtendedState units(walker, state, L"@", 1);
 		WString input = L"@aababa!";
-		for (vint i = 1; i <= 4; i++)
+		TEST_ASSERT(!walker.WalkExtended(input[1], state, units));
+		auto copy = units;
+		TEST_ASSERT(copy.prefixLengths == units.prefixLengths);
+		TEST_ASSERT(!walker.WalkExtended(L'b', state, copy));
+		TEST_ASSERT(copy.matchedPrefixLength == 2 && units.matchedPrefixLength == 1);
+		TEST_ASSERT(walker.WalkExtended(L'a', state, copy));
+		for (vint i = 2; i <= 4; i++)
 		{
 			TEST_ASSERT(walker.WalkExtended(input[i], state, units) == (i == 4));
-			TEST_ASSERT(walker.WalkScalarExtended(input[i], state, scalars) == (i == 4));
 		}
 		vint id;
 		bool final, stopped;
@@ -243,7 +317,7 @@ TEST_FILE
 		RegexLexer emptyCloser(definitions);
 		auto walker = emptyCloser.Walk();
 		auto state = WalkOpener(walker, WString(L"ab"));
-		auto search = walker.BeginExtended(state, L"ab", 2);
+		RegexLexerWalker::ExtendedState search(walker, state, L"ab", 2);
 		TEST_ASSERT(search.delimiter.Length() == 0);
 		TEST_ASSERT(walker.IsClosedToken(WString(L"ab"), true));
 		TEST_ASSERT(walker.IsClosedToken(WString(L"ab!"), true));
@@ -280,6 +354,11 @@ TEST_FILE
 		definitions.Add({ L"!", L"" });
 		definitions.Add({ L"a*", L"x" });
 		RegexLexer lexer(definitions);
+		auto walker = lexer.Walk();
+		TEST_ASSERT(walker.IsExtendedFinalState(walker.GetStartState()));
+		TEST_ASSERT(!walker.IsClosedToken(L"", true));
+		TEST_ASSERT(!walker.IsClosedToken(L":", true));
+		TEST_ASSERT(walker.IsClosedToken(L":x", true));
 		WString input = L":x!";
 		auto enumerator = Ptr(lexer.Parse(input).CreateEnumerator());
 		TEST_ASSERT(enumerator->Next());
@@ -315,6 +394,16 @@ TEST_FILE
 		List<WString> numbers;
 		numbers.Add(L"/d+");
 		AssertTokens(RegexLexer(numbers), L"7", { {0, L"7"} });
+
+		List<WString> patterns;
+		patterns.Add(L"ABC");
+		patterns.Add(L"\U0001F600");
+		RegexLexer lexer(patterns);
+		auto walker = lexer.Walk();
+		auto prefix = walker.WalkDFA(L'A', walker.GetStartState());
+		TEST_ASSERT(!walker.HasExtendedTokens() && walker.GetFinalToken(prefix) == -1 && walker.GetRelatedToken(prefix) == 0);
+		AssertIncompleteBeforeScalar(lexer, U8String(u8"AB\U0001F600"), 4);
+		AssertIncompleteBeforeScalar(lexer, U16String(u"AB\U0001F600"), 2);
 	});
 
 	TEST_CASE(L"A captured scalar supplies the UTF-8 delimiter and the error width")
@@ -442,8 +531,8 @@ TEST_FILE
 			auto x = WalkOpener(walker, WString(L"R\"x("));
 			auto y = WalkOpener(walker, WString(L"R\"y("));
 			TEST_ASSERT(x == y);
-			auto searchX = walker.BeginExtended(x, L"R\"x(", 4);
-			auto searchY = walker.BeginExtended(y, L"R\"y(", 4);
+			RegexLexerWalker::ExtendedState searchX(walker, x, L"R\"x(", 4);
+			RegexLexerWalker::ExtendedState searchY(walker, x, L"R\"y(", 4);
 			WString first = L")x\"", second = L")y\"";
 			for (vint i = 0; i < first.Length(); i++)
 			{

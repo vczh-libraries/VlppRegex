@@ -109,6 +109,7 @@ RegexLexerColorizer
 				vint									lastFinalState = -1;
 				vint									lastFinalLength = 0;
 				Nullable<typename Walker::ExtendedState>	delimiterSearch;
+				vint									firstScalarLength = 0;
 			};
 
 		protected:

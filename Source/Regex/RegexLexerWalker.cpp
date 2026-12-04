@@ -14,48 +14,40 @@ namespace vl
 DelimiterSearch
 ***********************************************************************/
 
-		template<typename T>
-		vint AdvanceDelimiterPrefix(const T* text, const collections::Array<vint>& prefixes, vint matched, T unit)
+		static vint AdvanceDelimiterPrefix(const char32_t* text, const collections::Array<vint>& prefixes, vint matched, char32_t scalar)
 		{
-			while (matched > 0 && text[matched] != unit) matched = prefixes[matched - 1];
-			return text[matched] == unit ? matched + 1 : matched;
+			while (matched > 0 && text[matched] != scalar) matched = prefixes[matched - 1];
+			return text[matched] == scalar ? matched + 1 : matched;
 		}
 
-		template<typename T>
-		DelimiterSearch<T>::DelimiterSearch(vint id, const ObjectString<T>& text)
-			: tokenId(id), delimiter(text)
+		template<typename TInput>
+		DelimiterSearch::DelimiterSearch(const regex::RegexLexerWalker_<TInput>& walker, vint finalState, const TInput* opener, vint length)
+			: tokenId(walker.definition.stateTokens[finalState])
+			, delimiter(walker.definition.template GetExtendedTokenPostfix<char32_t>(tokenId, opener, length))
 		{
-			if (text.Length() > 0)
+			if (delimiter.Length() > 0)
 			{
-				auto prefixes = Ptr(new collections::Array<vint>(text.Length()));
+				auto prefixes = Ptr(new collections::Array<vint>(delimiter.Length()));
 				auto& table = *prefixes.Obj();
 				table[0] = 0;
-				for (vint i = 1; i < text.Length(); i++)
+				for (vint i = 1; i < delimiter.Length(); i++)
 				{
-					table[i] = AdvanceDelimiterPrefix(text.Buffer(), table, table[i - 1], text[i]);
+					table[i] = AdvanceDelimiterPrefix(delimiter.Buffer(), table, table[i - 1], delimiter[i]);
 				}
 				prefixLengths = prefixes;
 			}
 		}
 
-		template<typename T>
-		vint DelimiterSearch<T>::Read(const T* input, vint length)
+		bool DelimiterSearch::Read(char32_t scalar)
 		{
-			if (delimiter.Length() == 0) return 0;
-			for (vint i = 0; i < length; i++)
-			{
-				matchedPrefixLength = AdvanceDelimiterPrefix(delimiter.Buffer(), *prefixLengths.Obj(), matchedPrefixLength, input[i]);
-				if (matchedPrefixLength == delimiter.Length()) return i + 1;
-			}
-			return -1;
+			if (matchedPrefixLength == delimiter.Length()) return false;
+			matchedPrefixLength = AdvanceDelimiterPrefix(delimiter.Buffer(), *prefixLengths.Obj(), matchedPrefixLength, scalar);
+			return matchedPrefixLength == delimiter.Length();
 		}
 	}
 
 	namespace regex
 	{
-		using namespace collections;
-		using namespace regex_internal;
-
 /***********************************************************************
 RegexLexerWalker_<T> (ReadInput)
 ***********************************************************************/
@@ -78,6 +70,11 @@ RegexLexerWalker_<T> (ReadInput)
 			else
 			{
 				static_assert(encoding::UtfConversion<T>::BufferLength <= 6);
+				if (readingLength == 0 && static_cast<char32_t>(input) < 0x80)
+				{
+					scalar = input;
+					return 1;
+				}
 				CHECK_ERROR(
 					readingLength < encoding::UtfConversion<T>::BufferLength,
 					ERROR_MESSAGE_PREFIX L"The input must contain valid, complete UTF sequences."
@@ -98,24 +95,6 @@ RegexLexerWalker_<T> (ReadInput)
 				);
 				readingLength = 0;
 				return length;
-			}
-#undef ERROR_MESSAGE_PREFIX
-		}
-
-		template<typename T>
-		vint RegexLexerWalker_<T>::ReadScalar(const T* input, vint length, char32_t& scalar)
-		{
-#define ERROR_MESSAGE_PREFIX L"vl::regex::RegexLexerWalker_<T>::ReadScalar(const T*, vint, char32_t&)#"
-			if constexpr (std::is_same_v<T, char32_t>)
-			{
-				scalar = *input;
-				return 1;
-			}
-			else
-			{
-				vint size = encoding::UtfConversion<T>::To32(input, length, scalar);
-				CHECK_ERROR(size > 0, ERROR_MESSAGE_PREFIX L"The input must contain valid, complete UTF sequences.");
-				return size;
 			}
 #undef ERROR_MESSAGE_PREFIX
 		}
@@ -230,126 +209,59 @@ RegexLexerWalker_<T> (public)
 		}
 
 		template<typename T>
-		typename RegexLexerWalker_<T>::ExtendedState RegexLexerWalker_<T>::BeginExtended(vint state, const T* opener, vint length)const
-		{
-#define ERROR_MESSAGE_PREFIX L"vl::regex::RegexLexerWalker_<T>::BeginExtended(vint, const T*, vint)#"
-			CHECK_ERROR(IsExtendedFinalState(state), ERROR_MESSAGE_PREFIX L"The opener must end in an extended final state.");
-			vint id = definition.stateTokens[state];
-			return ExtendedState(id, definition.GetExtendedTokenPostfix<char32_t>(id, opener, length));
-#undef ERROR_MESSAGE_PREFIX
-		}
-
-		template<typename T>
 		bool RegexLexerWalker_<T>::WalkExtended(T input, vint state, ExtendedState& searchingState)const
 		{
 #define ERROR_MESSAGE_PREFIX L"vl::regex::RegexLexerWalker_<T>::WalkExtended(T, vint, ExtendedState&)#"
 			CHECK_ERROR(IsExtendedFinalState(state), ERROR_MESSAGE_PREFIX L"The opener must end in an extended final state.");
 			char32_t scalar;
-			return ReadInput(input, scalar) != 0 && searchingState.Read(&scalar, 1) == 1;
+			return ReadInput(input, scalar) != 0 && searchingState.Read(scalar);
 #undef ERROR_MESSAGE_PREFIX
-		}
-
-		template<typename T>
-		bool RegexLexerWalker_<T>::WalkScalarExtended(char32_t input, vint state, ExtendedState& searchingState)const
-		{
-#define ERROR_MESSAGE_PREFIX L"vl::regex::RegexLexerWalker_<T>::WalkScalarExtended(char32_t, vint, ExtendedState&)#"
-			CHECK_ERROR(IsExtendedFinalState(state), ERROR_MESSAGE_PREFIX L"The opener must end in an extended final state.");
-			return searchingState.Read(&input, 1) == 1;
-#undef ERROR_MESSAGE_PREFIX
-		}
-
-		template<typename T>
-		typename RegexLexerWalker_<T>::OpenerStatus RegexLexerWalker_<T>::ScanOpener(const T* input, vint length, vint previousLength, OpenerState& opener)const
-		{
-			if (previousLength == 0 && definition.pure->IsFinalState(opener.currentState))
-			{
-				opener.lastFinalState = opener.currentState;
-			}
-			vint end = 0;
-			while (end < length)
-			{
-				char32_t scalar;
-				end += ReadScalar(input + end, length - end, scalar);
-				vint token;
-				bool finalState, previousTokenStop;
-				WalkScalarDFA(scalar, opener.currentState, token, finalState, previousTokenStop);
-				// A restarted transition belongs to lookahead. Replay it from the winning opener.
-				if (previousTokenStop) return OpenerStatus::Complete;
-				if (finalState)
-				{
-					opener.lastFinalState = opener.currentState;
-					opener.lastFinalLength = previousLength + end;
-				}
-			}
-			if (definition.pure->IsDeadState(opener.currentState)) return OpenerStatus::Complete;
-			if (opener.lastFinalState == opener.currentState && !definition.canReachExtension[opener.currentState]) return OpenerStatus::OrdinaryFragment;
-			return OpenerStatus::Pending;
-		}
-
-		template<typename T>
-		vint RegexLexerWalker_<T>::FindPostfix(const T* input, vint length, vint state, ExtendedState& searchingState)const
-		{
-			if (searchingState.delimiter.Length() == 0) return 0;
-			vint end = 0;
-			while (end < length)
-			{
-				char32_t scalar;
-				end += ReadScalar(input + end, length - end, scalar);
-				if (WalkScalarExtended(scalar, state, searchingState)) return end;
-			}
-			return -1;
-		}
-
-		template<typename T>
-		bool RegexLexerWalker_<T>::ReadToken(const T* input, vint length, RegexProcessingToken& token)const
-		{
-			PureResult match;
-			token.completeToken = true;
-			if (definition.pure->MatchHead(input, input, match))
-			{
-				token.token = definition.stateTokens[match.finalState];
-				token.length = match.length;
-				if (definition.IsExtendedToken(token.token))
-				{
-					auto search = BeginExtended(match.finalState, input, match.length);
-					auto consumed = FindPostfix(input + match.length, length - match.length, match.finalState, search);
-					token.length = consumed == -1 ? 0 : match.length + consumed;
-				}
-				if (token.length > 0) return true;
-			}
-			else if (vint id = GetRelatedToken(match.terminateState); id != -1)
-			{
-				token.token = id;
-				token.length = match.length;
-				token.completeToken = false;
-				return !definition.IsExtendedToken(id);
-			}
-
-			char32_t scalar;
-			token.token = -1;
-			token.length = ReadScalar(input, length, scalar);
-			return false;
 		}
 
 		template<typename T>
 		bool RegexLexerWalker_<T>::IsClosedToken(const T* input, vint length, bool processExtendedToken)const
 		{
-			if (length == 0) return false;
-			if (processExtendedToken && HasExtendedTokens())
+			if (length <= 0) return false;
+			struct SavedInput
 			{
-				OpenerState opener{ GetStartState() };
-				if (ScanOpener(input, length, 0, opener) != OpenerStatus::Complete) return false;
-				if (!IsExtendedFinalState(opener.lastFinalState)) return true;
-				auto search = BeginExtended(opener.lastFinalState, input, opener.lastFinalLength);
-				return FindPostfix(input + opener.lastFinalLength, length - opener.lastFinalLength, opener.lastFinalState, search) != -1;
+				const RegexLexerWalker_& walker;
+				decltype(readingBuffer) buffer;
+				vint length;
+
+				~SavedInput()
+				{
+					memcpy(walker.readingBuffer, buffer, sizeof(buffer));
+					walker.readingLength = length;
+				}
+			} saved{ *this, {}, readingLength };
+			memcpy(saved.buffer, readingBuffer, sizeof(readingBuffer));
+			memset(readingBuffer, 0, sizeof(readingBuffer));
+			readingLength = 0;
+
+			vint state = GetStartState();
+			vint lastFinalState = GetFinalToken(state) == -1 ? -1 : state;
+			vint openerLength = 0;
+			vint i = 0;
+			for (; i < length; i++)
+			{
+				vint token;
+				bool finalState, previousTokenStop;
+				WalkDFA(input[i], state, token, finalState, previousTokenStop);
+				if (previousTokenStop) break;
+				if (finalState)
+				{
+					lastFinalState = state;
+					openerLength = i + 1;
+				}
+				if (readingLength == 0 && definition.pure->IsDeadState(state)) break;
 			}
-			vint state = definition.pure->GetStartState();
-			encoding::UtfStringRangeToStringRangeReader<T, char32_t> reader(input, length);
-			while (auto c = reader.Read())
+			if (i == length) return false;
+			if (!processExtendedToken || !IsExtendedFinalState(lastFinalState)) return true;
+			ExtendedState search(*this, lastFinalState, input, openerLength);
+			if (search.delimiter.Length() == 0) return true;
+			for (i = openerLength; i < length; i++)
 			{
-				state = definition.pure->Transit(c, state);
-				if (state == -1) return true;
-				if (definition.pure->IsDeadState(state)) return true;
+				if (WalkExtended(input[i], lastFinalState, search)) return true;
 			}
 			return false;
 		}
@@ -361,8 +273,7 @@ RegexLexerWalker_<T> (public)
 		}
 
 		template<typename T>
-		template<typename TFlag> requires(std::is_same_v<TFlag, bool>)
-		bool RegexLexerWalker_<T>::IsClosedToken(const T* input, TFlag processExtendedToken)const
+		bool RegexLexerWalker_<T>::IsClosedToken(const T* input, bool processExtendedToken)const
 		{
 			return IsClosedToken(ObjectString<T>::Unmanaged(input), processExtendedToken);
 		}
@@ -374,19 +285,14 @@ Template Instantiation
 
 	namespace regex_internal
 	{
-		template struct DelimiterSearch<wchar_t>;
-		template struct DelimiterSearch<char8_t>;
-		template struct DelimiterSearch<char16_t>;
-		template struct DelimiterSearch<char32_t>;
+		template DelimiterSearch::DelimiterSearch(const regex::RegexLexerWalker_<wchar_t>&, vint, const wchar_t*, vint);
+		template DelimiterSearch::DelimiterSearch(const regex::RegexLexerWalker_<char8_t>&, vint, const char8_t*, vint);
+		template DelimiterSearch::DelimiterSearch(const regex::RegexLexerWalker_<char16_t>&, vint, const char16_t*, vint);
+		template DelimiterSearch::DelimiterSearch(const regex::RegexLexerWalker_<char32_t>&, vint, const char32_t*, vint);
 	}
 
 	namespace regex
 	{
-		template bool RegexLexerWalker_<wchar_t>::IsClosedToken<bool>(const wchar_t*, bool)const;
-		template bool RegexLexerWalker_<char8_t>::IsClosedToken<bool>(const char8_t*, bool)const;
-		template bool RegexLexerWalker_<char16_t>::IsClosedToken<bool>(const char16_t*, bool)const;
-		template bool RegexLexerWalker_<char32_t>::IsClosedToken<bool>(const char32_t*, bool)const;
-
 		template class RegexLexerWalker_<wchar_t>;
 		template class RegexLexerWalker_<char8_t>;
 		template class RegexLexerWalker_<char16_t>;

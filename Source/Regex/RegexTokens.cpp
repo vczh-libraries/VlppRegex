@@ -34,6 +34,72 @@ RegexTokens_<T>
 			bool					cacheAvailable = false;
 			RegexToken_<T>			cacheToken;
 
+			// Return whether the caller's extendProc may process this token.
+			bool ReadToken(RegexProcessingToken& result)const
+			{
+#define ERROR_MESSAGE_PREFIX L"vl::regex::RegexTokenEnumerator<T>::ReadToken(RegexProcessingToken&)#"
+				vint state = walker.GetStartState();
+				result.token = walker.GetFinalToken(state);
+				vint lastFinalState = result.token == -1 ? -1 : state;
+				vint prefixLength = 0;
+				vint firstScalarLength = 0;
+				vint available = end - reading;
+				for (vint i = 0; i < available && reading[i]; i++)
+				{
+					vint previousState = state;
+					vint id;
+					bool finalState, previousTokenStop;
+					walker.WalkDFA(reading[i], state, id, finalState, previousTokenStop);
+					if (walker.readingLength != 0) continue;
+					if (firstScalarLength == 0) firstScalarLength = i + 1;
+					if (previousTokenStop)
+					{
+						// The stopping scalar belongs to lookahead, even if it restarted the DFA.
+						state = previousState;
+						break;
+					}
+					prefixLength = i + 1;
+					if (finalState)
+					{
+						lastFinalState = state;
+						result.token = id;
+						result.length = prefixLength;
+					}
+				}
+				CHECK_ERROR(walker.readingLength == 0, ERROR_MESSAGE_PREFIX L"The input must contain complete UTF sequences.");
+
+				if (lastFinalState != -1)
+				{
+					bool complete = true;
+					if (walker.IsExtendedFinalState(lastFinalState))
+					{
+						typename RegexLexerWalker_<T>::ExtendedState search(walker, lastFinalState, reading, result.length);
+						complete = search.delimiter.Length() == 0;
+						while (!complete && result.length < available)
+						{
+							complete = walker.WalkExtended(reading[result.length++], lastFinalState, search);
+						}
+						CHECK_ERROR(walker.readingLength == 0, ERROR_MESSAGE_PREFIX L"The input must contain complete UTF sequences.");
+					}
+					if (complete && result.length > 0) return true;
+				}
+				else if (prefixLength > 0)
+				{
+					result.token = walker.GetRelatedToken(state);
+					if (result.token != -1)
+					{
+						result.length = prefixLength;
+						result.completeToken = false;
+						return !walker.definition.IsExtendedToken(result.token);
+					}
+				}
+
+				result.token = -1;
+				result.length = firstScalarLength;
+				return false;
+#undef ERROR_MESSAGE_PREFIX
+			}
+
 		public:
 			RegexTokenEnumerator(const RegexTokenEnumerator& enumerator)
 				: token(enumerator.token)
@@ -102,7 +168,7 @@ RegexTokens_<T>
 				while (*reading)
 				{
 					RegexProcessingToken result(reading - start, 0, -1, true, nullptr);
-					bool canExtend = walker.ReadToken(reading, end - reading, result);
+					bool canExtend = ReadToken(result);
 					if (canExtend && proc.extendProc)
 					{
 						proc.extendProc(proc.argument, reading, -1, true, result);
