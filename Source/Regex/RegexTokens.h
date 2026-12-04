@@ -53,13 +53,7 @@ namespace vl
 
 		public:
 			template<typename T>
-			RegexLexerDefinitionRef(const RegexLexerDefinition<T>& source)
-				: pure(source.pure)
-				, stateTokens(source.stateTokens)
-				, canReachExtension(source.canReachExtension)
-				, definition(&source)
-			{
-			}
+			RegexLexerDefinitionRef(const RegexLexerDefinition<T>& source);
 
 			bool										IsExtendedToken(vint id)const;
 			bool										IsExtendedFinalState(vint state)const;
@@ -457,13 +451,30 @@ Template Instantiation
 
 	namespace regex
 	{
-		extern template ObjectString<wchar_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<wchar_t>(vint, const wchar_t*, vint)const;
-		extern template ObjectString<char32_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char32_t>(vint, const wchar_t*, vint)const;
-		extern template ObjectString<char8_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char8_t>(vint, const char8_t*, vint)const;
-		extern template ObjectString<char32_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char32_t>(vint, const char8_t*, vint)const;
-		extern template ObjectString<char16_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char16_t>(vint, const char16_t*, vint)const;
-		extern template ObjectString<char32_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char32_t>(vint, const char16_t*, vint)const;
-		extern template ObjectString<char32_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char32_t>(vint, const char32_t*, vint)const;
+		extern template RegexLexerDefinitionRef::RegexLexerDefinitionRef(const RegexLexerDefinition<wchar_t>&);
+		extern template RegexLexerDefinitionRef::RegexLexerDefinitionRef(const RegexLexerDefinition<char8_t>&);
+		extern template RegexLexerDefinitionRef::RegexLexerDefinitionRef(const RegexLexerDefinition<char16_t>&);
+		extern template RegexLexerDefinitionRef::RegexLexerDefinitionRef(const RegexLexerDefinition<char32_t>&);
+
+		extern template ObjectString<wchar_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<wchar_t, wchar_t>(vint, const wchar_t*, vint)const;
+		extern template ObjectString<wchar_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<wchar_t, char8_t>(vint, const char8_t*, vint)const;
+		extern template ObjectString<wchar_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<wchar_t, char16_t>(vint, const char16_t*, vint)const;
+		extern template ObjectString<wchar_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<wchar_t, char32_t>(vint, const char32_t*, vint)const;
+
+		extern template ObjectString<char8_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char8_t, wchar_t>(vint, const wchar_t*, vint)const;
+		extern template ObjectString<char8_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char8_t, char8_t>(vint, const char8_t*, vint)const;
+		extern template ObjectString<char8_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char8_t, char16_t>(vint, const char16_t*, vint)const;
+		extern template ObjectString<char8_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char8_t, char32_t>(vint, const char32_t*, vint)const;
+
+		extern template ObjectString<char16_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char16_t, wchar_t>(vint, const wchar_t*, vint)const;
+		extern template ObjectString<char16_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char16_t, char8_t>(vint, const char8_t*, vint)const;
+		extern template ObjectString<char16_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char16_t, char16_t>(vint, const char16_t*, vint)const;
+		extern template ObjectString<char16_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char16_t, char32_t>(vint, const char32_t*, vint)const;
+
+		extern template ObjectString<char32_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char32_t, wchar_t>(vint, const wchar_t*, vint)const;
+		extern template ObjectString<char32_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char32_t, char8_t>(vint, const char8_t*, vint)const;
+		extern template ObjectString<char32_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char32_t, char16_t>(vint, const char16_t*, vint)const;
+		extern template ObjectString<char32_t> RegexLexerDefinitionRef::GetExtendedTokenPostfix<char32_t, char32_t>(vint, const char32_t*, vint)const;
 
 		extern template class RegexTokens_<wchar_t>;
 		extern template class RegexTokens_<char8_t>;

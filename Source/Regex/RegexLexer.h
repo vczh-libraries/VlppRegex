@@ -95,31 +95,21 @@ RegexLexer
 			/// <param name="codeIndex">Extra information that will be copied to [F:vl.regex.RegexToken.codeIndex].</param>
 			/// <remarks>Iteration invokes the supplied extend callback. An extended token includes its first closing delimiter. A missing delimiter makes the first scalar of the opener unrecognized. An empty formatted delimiter closes the token at the end of its opener.</remarks>
 			template<typename TInput>
-			RegexTokens_<TInput>							Parse(const ObjectString<TInput>& code, RegexProc_<TInput> proc = {}, vint codeIndex = -1)const
-			{
-				code.Buffer();
-				return RegexTokens_<TInput>(BorrowDefinition(), code, codeIndex, proc);
-			}
+			RegexTokens_<TInput>							Parse(const ObjectString<TInput>& code, RegexProc_<TInput> proc = {}, vint codeIndex = -1)const;
 			template<typename TInput>
-			RegexTokens_<TInput>							Parse(const TInput* code, RegexProc_<TInput> proc = {}, vint codeIndex = -1) const { return Parse<TInput>(ObjectString<TInput>(code), proc, codeIndex); }
+			RegexTokens_<TInput>							Parse(const TInput* code, RegexProc_<TInput> proc = {}, vint codeIndex = -1)const;
 			/// <summary>Create a walker that recognizes openers and their extended-token postfixes.</summary>
 			/// <typeparam name="TInput">The character type of the text to parse.</typeparam>
 			/// <returns>The walker.</returns>
 			template<typename TInput>
-			RegexLexerWalker_<TInput>					Walk()const
-			{
-				return RegexLexerWalker_<TInput>(BorrowDefinition());
-			}
+			RegexLexerWalker_<TInput>					Walk()const;
 			RegexLexerWalker_<wchar_t>					Walk()const;
 			/// <summary>Create an incremental colorizer from this lexical analyzer.</summary>
 			/// <typeparam name="TInput">The character type of the text to parse.</typeparam>
 			/// <returns>The colorizer.</returns>
 			/// <param name="proc">Configuration of all callbacks.</param>
 			template<typename TInput>
-			RegexLexerColorizer_<TInput>					Colorize(RegexProc_<TInput> proc)const
-			{
-				return RegexLexerColorizer_<TInput>(Walk<TInput>(), proc);
-			}
+			RegexLexerColorizer_<TInput>					Colorize(RegexProc_<TInput> proc)const;
 		};
 
 		using RegexTokenDefinition = RegexTokenDefinition_<wchar_t>;
@@ -133,6 +123,86 @@ Template Instantiation
 		extern template struct RegexLexerDefinition<char8_t>;
 		extern template struct RegexLexerDefinition<char16_t>;
 		extern template struct RegexLexerDefinition<char32_t>;
+
+		extern template RegexTokens_<wchar_t>			RegexLexer_<wchar_t>::Parse<wchar_t>(const ObjectString<wchar_t>&, RegexProc_<wchar_t>, vint)const;
+		extern template RegexTokens_<wchar_t>			RegexLexer_<wchar_t>::Parse<wchar_t>(const wchar_t*, RegexProc_<wchar_t>, vint)const;
+		extern template RegexLexerWalker_<wchar_t>		RegexLexer_<wchar_t>::Walk<wchar_t>()const;
+		extern template RegexLexerColorizer_<wchar_t>	RegexLexer_<wchar_t>::Colorize<wchar_t>(RegexProc_<wchar_t>)const;
+
+		extern template RegexTokens_<char8_t>			RegexLexer_<wchar_t>::Parse<char8_t>(const ObjectString<char8_t>&, RegexProc_<char8_t>, vint)const;
+		extern template RegexTokens_<char8_t>			RegexLexer_<wchar_t>::Parse<char8_t>(const char8_t*, RegexProc_<char8_t>, vint)const;
+		extern template RegexLexerWalker_<char8_t>		RegexLexer_<wchar_t>::Walk<char8_t>()const;
+		extern template RegexLexerColorizer_<char8_t>	RegexLexer_<wchar_t>::Colorize<char8_t>(RegexProc_<char8_t>)const;
+
+		extern template RegexTokens_<char16_t>			RegexLexer_<wchar_t>::Parse<char16_t>(const ObjectString<char16_t>&, RegexProc_<char16_t>, vint)const;
+		extern template RegexTokens_<char16_t>			RegexLexer_<wchar_t>::Parse<char16_t>(const char16_t*, RegexProc_<char16_t>, vint)const;
+		extern template RegexLexerWalker_<char16_t>		RegexLexer_<wchar_t>::Walk<char16_t>()const;
+		extern template RegexLexerColorizer_<char16_t>	RegexLexer_<wchar_t>::Colorize<char16_t>(RegexProc_<char16_t>)const;
+
+		extern template RegexTokens_<char32_t>			RegexLexer_<wchar_t>::Parse<char32_t>(const ObjectString<char32_t>&, RegexProc_<char32_t>, vint)const;
+		extern template RegexTokens_<char32_t>			RegexLexer_<wchar_t>::Parse<char32_t>(const char32_t*, RegexProc_<char32_t>, vint)const;
+		extern template RegexLexerWalker_<char32_t>		RegexLexer_<wchar_t>::Walk<char32_t>()const;
+		extern template RegexLexerColorizer_<char32_t>	RegexLexer_<wchar_t>::Colorize<char32_t>(RegexProc_<char32_t>)const;
+
+		extern template RegexTokens_<wchar_t>			RegexLexer_<char8_t>::Parse<wchar_t>(const ObjectString<wchar_t>&, RegexProc_<wchar_t>, vint)const;
+		extern template RegexTokens_<wchar_t>			RegexLexer_<char8_t>::Parse<wchar_t>(const wchar_t*, RegexProc_<wchar_t>, vint)const;
+		extern template RegexLexerWalker_<wchar_t>		RegexLexer_<char8_t>::Walk<wchar_t>()const;
+		extern template RegexLexerColorizer_<wchar_t>	RegexLexer_<char8_t>::Colorize<wchar_t>(RegexProc_<wchar_t>)const;
+
+		extern template RegexTokens_<char8_t>			RegexLexer_<char8_t>::Parse<char8_t>(const ObjectString<char8_t>&, RegexProc_<char8_t>, vint)const;
+		extern template RegexTokens_<char8_t>			RegexLexer_<char8_t>::Parse<char8_t>(const char8_t*, RegexProc_<char8_t>, vint)const;
+		extern template RegexLexerWalker_<char8_t>		RegexLexer_<char8_t>::Walk<char8_t>()const;
+		extern template RegexLexerColorizer_<char8_t>	RegexLexer_<char8_t>::Colorize<char8_t>(RegexProc_<char8_t>)const;
+
+		extern template RegexTokens_<char16_t>			RegexLexer_<char8_t>::Parse<char16_t>(const ObjectString<char16_t>&, RegexProc_<char16_t>, vint)const;
+		extern template RegexTokens_<char16_t>			RegexLexer_<char8_t>::Parse<char16_t>(const char16_t*, RegexProc_<char16_t>, vint)const;
+		extern template RegexLexerWalker_<char16_t>		RegexLexer_<char8_t>::Walk<char16_t>()const;
+		extern template RegexLexerColorizer_<char16_t>	RegexLexer_<char8_t>::Colorize<char16_t>(RegexProc_<char16_t>)const;
+
+		extern template RegexTokens_<char32_t>			RegexLexer_<char8_t>::Parse<char32_t>(const ObjectString<char32_t>&, RegexProc_<char32_t>, vint)const;
+		extern template RegexTokens_<char32_t>			RegexLexer_<char8_t>::Parse<char32_t>(const char32_t*, RegexProc_<char32_t>, vint)const;
+		extern template RegexLexerWalker_<char32_t>		RegexLexer_<char8_t>::Walk<char32_t>()const;
+		extern template RegexLexerColorizer_<char32_t>	RegexLexer_<char8_t>::Colorize<char32_t>(RegexProc_<char32_t>)const;
+
+		extern template RegexTokens_<wchar_t>			RegexLexer_<char16_t>::Parse<wchar_t>(const ObjectString<wchar_t>&, RegexProc_<wchar_t>, vint)const;
+		extern template RegexTokens_<wchar_t>			RegexLexer_<char16_t>::Parse<wchar_t>(const wchar_t*, RegexProc_<wchar_t>, vint)const;
+		extern template RegexLexerWalker_<wchar_t>		RegexLexer_<char16_t>::Walk<wchar_t>()const;
+		extern template RegexLexerColorizer_<wchar_t>	RegexLexer_<char16_t>::Colorize<wchar_t>(RegexProc_<wchar_t>)const;
+
+		extern template RegexTokens_<char8_t>			RegexLexer_<char16_t>::Parse<char8_t>(const ObjectString<char8_t>&, RegexProc_<char8_t>, vint)const;
+		extern template RegexTokens_<char8_t>			RegexLexer_<char16_t>::Parse<char8_t>(const char8_t*, RegexProc_<char8_t>, vint)const;
+		extern template RegexLexerWalker_<char8_t>		RegexLexer_<char16_t>::Walk<char8_t>()const;
+		extern template RegexLexerColorizer_<char8_t>	RegexLexer_<char16_t>::Colorize<char8_t>(RegexProc_<char8_t>)const;
+
+		extern template RegexTokens_<char16_t>			RegexLexer_<char16_t>::Parse<char16_t>(const ObjectString<char16_t>&, RegexProc_<char16_t>, vint)const;
+		extern template RegexTokens_<char16_t>			RegexLexer_<char16_t>::Parse<char16_t>(const char16_t*, RegexProc_<char16_t>, vint)const;
+		extern template RegexLexerWalker_<char16_t>		RegexLexer_<char16_t>::Walk<char16_t>()const;
+		extern template RegexLexerColorizer_<char16_t>	RegexLexer_<char16_t>::Colorize<char16_t>(RegexProc_<char16_t>)const;
+
+		extern template RegexTokens_<char32_t>			RegexLexer_<char16_t>::Parse<char32_t>(const ObjectString<char32_t>&, RegexProc_<char32_t>, vint)const;
+		extern template RegexTokens_<char32_t>			RegexLexer_<char16_t>::Parse<char32_t>(const char32_t*, RegexProc_<char32_t>, vint)const;
+		extern template RegexLexerWalker_<char32_t>		RegexLexer_<char16_t>::Walk<char32_t>()const;
+		extern template RegexLexerColorizer_<char32_t>	RegexLexer_<char16_t>::Colorize<char32_t>(RegexProc_<char32_t>)const;
+
+		extern template RegexTokens_<wchar_t>			RegexLexer_<char32_t>::Parse<wchar_t>(const ObjectString<wchar_t>&, RegexProc_<wchar_t>, vint)const;
+		extern template RegexTokens_<wchar_t>			RegexLexer_<char32_t>::Parse<wchar_t>(const wchar_t*, RegexProc_<wchar_t>, vint)const;
+		extern template RegexLexerWalker_<wchar_t>		RegexLexer_<char32_t>::Walk<wchar_t>()const;
+		extern template RegexLexerColorizer_<wchar_t>	RegexLexer_<char32_t>::Colorize<wchar_t>(RegexProc_<wchar_t>)const;
+
+		extern template RegexTokens_<char8_t>			RegexLexer_<char32_t>::Parse<char8_t>(const ObjectString<char8_t>&, RegexProc_<char8_t>, vint)const;
+		extern template RegexTokens_<char8_t>			RegexLexer_<char32_t>::Parse<char8_t>(const char8_t*, RegexProc_<char8_t>, vint)const;
+		extern template RegexLexerWalker_<char8_t>		RegexLexer_<char32_t>::Walk<char8_t>()const;
+		extern template RegexLexerColorizer_<char8_t>	RegexLexer_<char32_t>::Colorize<char8_t>(RegexProc_<char8_t>)const;
+
+		extern template RegexTokens_<char16_t>			RegexLexer_<char32_t>::Parse<char16_t>(const ObjectString<char16_t>&, RegexProc_<char16_t>, vint)const;
+		extern template RegexTokens_<char16_t>			RegexLexer_<char32_t>::Parse<char16_t>(const char16_t*, RegexProc_<char16_t>, vint)const;
+		extern template RegexLexerWalker_<char16_t>		RegexLexer_<char32_t>::Walk<char16_t>()const;
+		extern template RegexLexerColorizer_<char16_t>	RegexLexer_<char32_t>::Colorize<char16_t>(RegexProc_<char16_t>)const;
+
+		extern template RegexTokens_<char32_t>			RegexLexer_<char32_t>::Parse<char32_t>(const ObjectString<char32_t>&, RegexProc_<char32_t>, vint)const;
+		extern template RegexTokens_<char32_t>			RegexLexer_<char32_t>::Parse<char32_t>(const char32_t*, RegexProc_<char32_t>, vint)const;
+		extern template RegexLexerWalker_<char32_t>		RegexLexer_<char32_t>::Walk<char32_t>()const;
+		extern template RegexLexerColorizer_<char32_t>	RegexLexer_<char32_t>::Colorize<char32_t>(RegexProc_<char32_t>)const;
 
 		extern template class RegexLexer_<wchar_t>;
 		extern template class RegexLexer_<char8_t>;

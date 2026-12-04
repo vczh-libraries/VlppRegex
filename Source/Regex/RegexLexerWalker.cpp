@@ -24,6 +24,9 @@ RegexLexerWalker_<T>
 		}
 
 		template<typename T>
+		RegexLexerWalker_<T>::RegexLexerWalker_(const RegexLexerWalker_<T>& walker) = default;
+
+		template<typename T>
 		vint RegexLexerWalker_<T>::GetStartState()const
 		{
 			return definition.pure->GetStartState();
@@ -275,9 +278,21 @@ RegexLexerWalker_<T>
 			return IsClosedToken(input.Buffer(), input.Length(), processExtendedToken);
 		}
 
+		template<typename T>
+		template<typename TFlag> requires(std::is_same_v<TFlag, bool>)
+		bool RegexLexerWalker_<T>::IsClosedToken(const T* input, TFlag processExtendedToken)const
+		{
+			return IsClosedToken(ObjectString<T>::Unmanaged(input), processExtendedToken);
+		}
+
 /***********************************************************************
 Template Instantiation
 ***********************************************************************/
+
+		template bool RegexLexerWalker_<wchar_t>::IsClosedToken<bool>(const wchar_t*, bool)const;
+		template bool RegexLexerWalker_<char8_t>::IsClosedToken<bool>(const char8_t*, bool)const;
+		template bool RegexLexerWalker_<char16_t>::IsClosedToken<bool>(const char16_t*, bool)const;
+		template bool RegexLexerWalker_<char32_t>::IsClosedToken<bool>(const char32_t*, bool)const;
 
 		template class RegexLexerWalker_<wchar_t>;
 		template class RegexLexerWalker_<char8_t>;

@@ -118,7 +118,7 @@ RegexLexerWalker
 
 			RegexLexerWalker_(const RegexLexerDefinitionRef& _definition);
 		public:
-			RegexLexerWalker_(const RegexLexerWalker_<T>& walker) = default;
+			RegexLexerWalker_(const RegexLexerWalker_<T>& walker);
 			~RegexLexerWalker_() = default;
 
 			/// <summary>Get the start DFA state number, which represents the correct state before parsing any input.</summary>
@@ -274,10 +274,7 @@ RegexLexerWalker
 			bool										IsClosedToken(const ObjectString<T>& input, bool processExtendedToken = false)const;
 			/// <summary>Probe a zero-terminated buffer with an explicit boolean mode. Integer lengths select the bounded overload.</summary>
 			template<typename TFlag> requires(std::is_same_v<TFlag, bool>)
-			bool										IsClosedToken(const T* input, TFlag processExtendedToken)const
-			{
-				return IsClosedToken(ObjectString<T>::Unmanaged(input), processExtendedToken);
-			}
+			bool										IsClosedToken(const T* input, TFlag processExtendedToken)const;
 		};
 
 		using RegexLexerWalker = RegexLexerWalker_<wchar_t>;
@@ -285,6 +282,11 @@ RegexLexerWalker
 /***********************************************************************
 Template Instantiation
 ***********************************************************************/
+
+		extern template bool RegexLexerWalker_<wchar_t>::IsClosedToken<bool>(const wchar_t*, bool)const;
+		extern template bool RegexLexerWalker_<char8_t>::IsClosedToken<bool>(const char8_t*, bool)const;
+		extern template bool RegexLexerWalker_<char16_t>::IsClosedToken<bool>(const char16_t*, bool)const;
+		extern template bool RegexLexerWalker_<char32_t>::IsClosedToken<bool>(const char32_t*, bool)const;
 
 		extern template class RegexLexerWalker_<wchar_t>;
 		extern template class RegexLexerWalker_<char8_t>;
