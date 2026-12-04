@@ -8,6 +8,8 @@ The definition and the string to match can use different UTF encodings.
 `Search<U>`, `Split<U>` and `Cut<U>` append results to a caller-provided `RegexMatch_<U>::List&`; they do not return a collection.
 `Split<U>` and `Cut<U>` also take `keepEmptyMatch` to decide whether empty unmatched fragments are included.
 
+To turn a match from `MatchHead`, `Match` or `Search` into text, pass it and the regex that produced it to `regex_replacer::FormatRegexMatch`. [Formatting regex matches](./KB_VlppRegex_MatchFormatting.md)
+
 ## Core Pattern Matching Methods
 
 ### MatchHead<U>
