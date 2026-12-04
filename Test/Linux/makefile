@@ -2,7 +2,7 @@
 .DEFAULT_GOAL := all
 
 CPP_TARGET=./Bin/UnitTest
-CPP_OBJECTS=./Obj/Vlpp.o ./Obj/Vlpp.Linux.o ./Obj/VlppOS.o ./Obj/VlppOS.Linux.o ./Obj/RegexExpression.o ./Obj/RegexExpression_CanTreatAsPure.o ./Obj/RegexExpression_CharSet.o ./Obj/RegexExpression_GenerateEpsilonNfa.o ./Obj/RegexExpression_HasNoExtension.o ./Obj/RegexExpression_IsEqual.o ./Obj/RegexParser.o ./Obj/RegexWriter.o ./Obj/RegexAutomaton.o ./Obj/RegexBase.o ./Obj/RegexTokens.o ./Obj/RegexLexerWalker.o ./Obj/RegexLexerColorizer.o ./Obj/RegexLexer.o ./Obj/RegexPure.o ./Obj/RegexRich.o ./Obj/RegexReplacer.o ./Obj/RegexReplacerExpression.o ./Obj/TestAutomaton.o ./Obj/TestColorizer.o ./Obj/TestColorizerExtended.o ./Obj/TestExtendProc.o ./Obj/TestLexer.o ./Obj/TestLexerExtended.o ./Obj/TestParser.o ./Obj/TestPure.o ./Obj/TestRegex.o ./Obj/TestReplacer.o ./Obj/TestReplacerParser.o ./Obj/TestRich.o ./Obj/TestWalker.o ./Obj/Main.o
+CPP_OBJECTS=./Obj/Vlpp.o ./Obj/Vlpp.Linux.o ./Obj/VlppOS.o ./Obj/VlppOS.Linux.o ./Obj/RegexExpression.o ./Obj/RegexExpression_CanTreatAsPure.o ./Obj/RegexExpression_CharSet.o ./Obj/RegexExpression_GenerateEpsilonNfa.o ./Obj/RegexExpression_HasNoExtension.o ./Obj/RegexExpression_IsEqual.o ./Obj/RegexParser.o ./Obj/RegexWriter.o ./Obj/RegexAutomaton.o ./Obj/RegexBase.o ./Obj/RegexTokens.o ./Obj/RegexLexerWalker.o ./Obj/RegexLexerColorizer.o ./Obj/RegexLexer.o ./Obj/RegexPure.o ./Obj/RegexRich.o ./Obj/RegexReplacer.o ./Obj/RegexReplacerExpression.o ./Obj/TestAutomaton.o ./Obj/TestColorizer.o ./Obj/TestColorizerExtended.o ./Obj/TestExtendProc.o ./Obj/TestLexer.o ./Obj/TestLexerExtended.o ./Obj/TestParser.o ./Obj/TestPerformance.o ./Obj/TestPure.o ./Obj/TestRegex.o ./Obj/TestReplacer.o ./Obj/TestReplacerParser.o ./Obj/TestRich.o ./Obj/TestWalker.o ./Obj/Main.o
 
 CPP_WASM_PTHREAD_POOL_SIZE=32
 CPP_COMPILE_OPTIONS=-I ../../Import
@@ -112,6 +112,9 @@ $(CPP_TARGET):$(CPP_OBJECTS)
 	$(CPP_COMPILE)
 
 ./Obj/TestParser.o: ../Source/TestParser.cpp
+	$(CPP_COMPILE)
+
+./Obj/TestPerformance.o: ../Source/TestPerformance.cpp
 	$(CPP_COMPILE)
 
 ./Obj/TestPure.o: ../Source/TestPure.cpp

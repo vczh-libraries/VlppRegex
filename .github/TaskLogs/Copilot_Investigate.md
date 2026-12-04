@@ -2,144 +2,76 @@
 
 # PROBLEM DESCRIPTION
 
-Continuation from `TODO_TASK2.md`.
-1. Put extended token tests from `TestToken.cpp` to `TestTokenExtended.cpp`.
-2. Move extended-token walking from `RegexLexerColorizer` into `RegexLexerWalker`. Limit changes to `RegexTokens` and its enumerator to using `RegexLexerDefinition` when `RegexLexerBase_` is removed.
-
-The main idea of the refactoring is that, shared work should be put into `RegexLexerWalker`, but do not force yourself to share everything, something might need duplication because natural structure difference, but try your best to reduce this part:
-- `IsClosedToken` are helper functions that are not involved in the parsing, we can add a new parameter `bool processExtendedToken`:
-  - When it is false, it only considers about the DFA table like what it is now.
-  - When it is true, when the prefix is not an extended token the semantic does not change, but when the prefix is an extended token it should do the searching.
-- `ReadInput` is not affected it is for filling `readingBuffer` and `readingLength` to get a complete `char32_t` lazily.
-- Two `Walk` functions are helper function, meanwhile `WalkScalar` is the shared one:
-  - Rename them to `WalkDFA` and `WalkScalarDFA`, feature unchanged.
-  - Add `WalkExtended` and `WalkScalarExtended`.
-    - Given that `RegexLexerWalker` only has `pure` and `stateTokens` the information is not enough, we are going to take `extensions` and `canReachExtension` here too. But in order to make the thing clearer, the 4 thing should be put into a struct, and such struct is used in both `RegexLexerBase` and `RegexLexerWalker`, we can call it `RegexLexerDefinition<T>`.
-    - There are two `WalkDFA` but in `WalkExtended` it does not make sense to have two version, because calling `WalkExtended` definitely want to know when it ends.
-    - `WalkExtended` and `WalkScalarExtended` will take one `T` or `char32_t` just like `WalkDFA` and `WalkScalarDFA` to search for the extended token.
-    - `WalkExtended` and `WalkScalarExtended` will need to take a state struct representing the searching state. You need a struct if the state needs multiple variables.
-      - The `state` argument is not a reference, it represents the `state` of the last `Walk` result, it should be a final state. This is used to decide if a token is an extended token.
-      - If `state` is not the final token of an extended token DFA, the function should `CHECK_ERROR`.
-      - The `searchingState` argument will be the searching state.
-      - Both functions return `bool`. Return `false` while searching and `true` on the input that completes the first postfix. A caller that exhausts its complete input with the search still pending treats the postfix as missing.
-  - By doing this, `RegexLexerWalker` becomes a full featured walker, meanwhile it doesn't remember any state except for `readingBuffer` and `readingLength`.
-- `RegexLexerBase_::TokenExtension` is definitely a wrong thing, it just mean `RegexLexerBase_` is no longer qualify a non-template class. Merge it with `RegexLexer_<T>`.
-  - Helper functions like `IsExtended` and `GetDelimiter` could be moved into the new `RegexLexerDefinition<T>`:
-    - I would like to call them `IsExtendedToken`, `IsExtendedFinalState`, `GetExtendedTokenPostfix`.
-  - There will be no more `RegexLexerBase_`.
-- Make `RegexLexerColorizer` to use `RegexLexerWalker` completedly like how it used to be, so that the boundary is clear, `RegexLexerWalker` processes walking, `RegexLexerColorizer` processes colorizing.
-  - It should not take `RegexLexerBase_` as a constructor argument, use `RegexLexerWalker_<T>` instead just like how it used to be.
-- Test cases should be added for `WalkExtended` and `WalkScalarExtended`, put them in `TestLexerExtended.cpp` too.
-- To clarify, an extended token stops at the eariest found postfix, I think the current implementation is already in this way, but you need to verify and add test cases for this.
-- All template instantiation thing should be put at the end of the file in the "Template Instantiation" comment group, targeting files in `Source` folder even one is not touched in this task.
+- Make a new performance test:
+  - `TestPerformance.cpp`, and move the performance test from `TestRegex.cpp` to here. Test cases here will only be activated when `NDEBUG`.
+  - Do a one time copy from `GacUI\Release\GacUI.cpp` to `VlppRegex\Test\Resources\GacUI.cpp`, it could be accessed by `GetTestResourcePath` in the unit test.
+  - Make up a C++ tokenizer, perform `RegexTokens` and `RegexLexerColorizer` on it. Leave optional callbacks null and use an empty function for any required callback. Measure the time to reach the end.
+  - For `RegexTokens`, read the file into a string, and then begin the timer, call the enumerator to the end and stop the timer, do not collect tokens so that storing them won't be a noise.
+  - For `RegexLexerColorizer`, read the file into a string and prepare only the line ranges. Start the timer, colorize each line and stop the timer.
+    - Record each line's start and length in an `Array` of `const wchar_t*` and `vint` pairs.
+    - Each range will be passed to the colorizer as a line.
+  - To make sure the token definition is good, you can store tokenizer results in `VlppRegex\Test\Output` and verify the file content. But once the verification is done, you are going to delete this file, and do not keep any code about it in the unit test. GacUI.cpp is a huge file, I would expect for nearly one million tokens.
 
 ## DETAILS
 
-### Test files
-
-The existing extended-token cases and their `ExtendedLexerTests::AssertTokens` helper are in `<VlppRegex repo>/Test/Source/TestLexer.cpp`. Move them to `<VlppRegex repo>/Test/Source/TestLexerExtended.cpp` with the new walker cases. The ordinary lexer and Unicode tests still use the original file. Reuse the definitions in `<VlppRegex repo>/Test/Source/ColorizerCommon.h`. Register the new file beside the lexer tests in `<VlppRegex repo>/Test/UnitTest/UnitTest/UnitTest.vcxproj` and `<VlppRegex repo>/Test/UnitTest/UnitTest/UnitTest.vcxproj.filters`.
-
-### Definition and callers
-
-- In `<VlppRegex repo>/Source/Regex/RegexLexer.h`, let `RegexLexer_<TDefinition>` own one compiled definition containing `pure`, `stateTokens`, `extensions` and `canReachExtension`. Definition and input encodings are independent. For example, a UTF-32 lexer can return a `RegexLexerWalker_<char8_t>`. One way to support this is to borrow the typed definition and dispatch on its encoding when formatting the postfix. Share the compiled tables and preserve preparation of the related-final-state table for partial tokens. The parameterless `lexer.Walk()` still creates a wide walker. The rename applies to the walker's two stepping overloads and their scalar implementation.
-- `RegexTokens_<TInput>` in `<VlppRegex repo>/Source/Regex/RegexTokens.h` stores the base reference. Both `CreateEnumerator` and `ReadToEnd` pass it to `RegexTokenEnumerator<TInput>` in `<VlppRegex repo>/Source/Regex/RegexTokens.cpp`. Pass the definition through these paths and adapt their lookups. The enumerator keeps its existing `MatchHead` and bounded delimiter search. The moved `AssertTokens` helper can take a typed lexer and be called separately for the original and deserialized lexers in place of the array of base pointers.
-- Construct `RegexLexerColorizer_<TInput>` from a walker. Its opener scan currently reads the DFA, token IDs and extension reachability directly in `<VlppRegex repo>/Source/Regex/RegexLexerColorizer.cpp`. Obtain those decisions through the walker. The colorizer owns fragment history, save/restore, and buffer-relative callbacks. Run `extendProc` once the built-in search has recognized the complete token, including its postfix.
-
-### Walking an extended token
-
-- `IsExtendedToken` takes a token ID. `IsExtendedFinalState` checks that the state is accepting, then looks up its token ID in `stateTokens` and tests that ID. An unfinished opener can still reach an extended final state. Keep the last accepting state and its length until the longest opener is decided, with definition order breaking ties. The DFA step can already have restarted on the scalar that stopped the previous token. Replay lookahead starting immediately after the winning extended opener. Once the first postfix completes, subsequent units belong to the next token.
-- Initialize caller-owned search state with the exact opener slice and `GetExtendedTokenPostfix`. The openers `R"x(` and `R"y(` can reach the same state but produce different postfixes. If the formatted postfix is empty, complete the search at the opener boundary before calling either stepping method. If both opener and postfix are empty, whole-input tokenization consumes one unrecognized scalar to make progress.
-- `vl::regex_internal::DelimiterSearch<T>::Read` in `<VlppRegex repo>/Source/Regex/RegexTokens.cpp` already returns on the first complete literal postfix and retains overlapping prefixes on a mismatch. Reuse that matching logic. Prepare the prefix table once per search and keep the match position in the copyable search state. `WalkExtended` feeds `ReadInput` one code unit at a time. While a scalar is incomplete it returns `false` with the postfix position intact. `WalkScalarExtended` takes the complete scalar. Both validate the supplied extended final state with `CHECK_ERROR`. At a color-buffer boundary the colorizer saves a pending search for the next call.
-- Give both `IsClosedToken` overloads in `<VlppRegex repo>/Source/Regex/RegexLexerWalker.h` a trailing `processExtendedToken` defaulting to `false` for existing calls. In extended mode a winning extended opener stays open through a partial postfix and closes on the final scalar of the first complete postfix. Use local state for this bounded probe so a call during incremental walking preserves the walker's pending decoder units.
+- Move the `FindRows` helper and the `Test performance` case from `<VlppRegex repo>/Test/Source/TestRegex.cpp` into `<VlppRegex repo>/Test/Source/TestPerformance.cpp`, preserving both calls to `FindRows`. Guard the benchmark helpers and `TEST_FILE` with `NDEBUG`. Register the new source in `<VlppRegex repo>/Test/UnitTest/UnitTest/UnitTest.vcxproj` and its `.filters` file.
+- Copy `<GacUI repo>/Release/GacUI.cpp` once and commit `<VlppRegex repo>/Test/Resources/GacUI.cpp` as test data. Load the local copy through `FilePath(GetTestResourcePath()) / L"GacUI.cpp"` and `File::ReadAllTextByBom`. Check that the read succeeded and the `WString` is nonempty before starting either timer.
+- Use the same ordered C++ token definitions for both measurements. Cover identifiers, numbers, whitespace, escaped string and character literals (including wide literals), line and block comments, operators and punctuation such as `::`, `->` and `#`. The raw-string and block-comment definitions in `<VlppRegex repo>/Test/Source/ColorizerCommon.h` show how to recognize those tokens without an extension callback.
+- **Token enumeration.** Construct the lexer, call `lexer.Parse(input)` with its defaults and create the enumerator before starting the timer. Time `Next()` through its first `false`. A scalar count records the number of tokens visited without copying token text or building a collection.
+- **Line coloring.** Keep the input `WString` alive and prepare an `Array<Pair<const wchar_t*, vint>>` of line starts and lengths. Create one `RegexLexerColorizer` before timing. Call `Colorize(start, length)` on each line body, including empty lines. Feed each line's actual terminator to `Pass` in source order, once for LF or CR and twice for CRLF. Process a final unterminated line through its last code unit.
+- `RegexLexerColorizer::Colorize` in `<VlppRegex repo>/Source/Regex/RegexLexerColorizer.cpp` calls `colorizeProc` directly when it reports a span. Construct the colorizer with `lexer.Colorize(RegexProc{.colorizeProc = [](void*, vint, vint, vint) {}})`. The empty function discards the spans. `extendProc`, `deleter` and `argument` default to null.
+- **Timing output.** Follow the existing `Regex::TestHead` case. Take `DateTime::LocalTime()` readings around each traversal and subtract their `osMilliseconds` values. After the timer stops, print the difference using `i64tow(ms)` and `unittest::UnitTest::PrintMessage` with `unittest::UnitTest::MessageKind::Info`. Use `Running RegexTokens on GacUI.cpp uses: <N> milliseconds.` and `Running RegexLexerColorizer on GacUI.cpp uses: <N> milliseconds.` so each measurement is identifiable in the log.
 
 ## VERIFICATION
 
-1. Use the definitions `@` with literal postfix `aba`, then ordinary `[ab]+` and `!`. On `@aababa!`, both extended stepping methods must return `false` for `a`, `a`, `b` and `true` on the next `a`. This leaves `ba!` for the DFA. Check that both token enumeration and single-buffer coloring yield the following spans.
-
-   | Token ID | Start | Length | Text |
-   | --- | --- | --- | --- |
-   | 0 | 0 | 5 | `@aaba` |
-   | 1 | 5 | 2 | `ba` |
-   | 2 | 7 | 1 | `!` |
-
-   Split the same input into `@aab` and `aba!`. Save the colorizer state between calls. In the second buffer expect IDs 0, 1 and 2 at offsets 0, 1 and 3 with lengths 1, 2 and 1. Restore the snapshot and repeat.
-
-2. Check both `IsClosedToken` overloads against the shared comment and number definitions, including a bounded buffer without a terminator. The omitted flag must agree with `false`.
-
-   | Input | `false` | `true` |
-   | --- | --- | --- |
-   | `/*` | true | false |
-   | `/*x*` | true | false |
-   | `/*x*/` or `/*x*/7` | true | true |
-   | `7` | false | false |
-   | `7!` or an unrecognized `@` | true | true |
-
-   With extended opener `(?a|abbbz)` and postfix `b`, `abb` is still open because a longer opener can win. On `abb!`, the winning opener is `a` and the first `b` closes it. Check both results in extended mode.
-
-3. Start two searches from the accepted raw-string openers `R"x(` and `R"y(`. Feed both `)x"`. Only the first succeeds. Continue the second with `)y"` and check that it now succeeds. For an empty formatted postfix, verify completion at the opener both at end of input and with an ordinary token immediately following it. For both stepping methods, check that `-1`, a nonfinal state and an ordinary accepting state trigger `CHECK_ERROR`.
-4. Use a captured supplementary character as the postfix and feed its UTF-8 and UTF-16 units separately. Copy the walker and the search state midway through the character. All earlier units return `false`. Both copies return `true` on its last unit and agree with one scalar step. Check the wide and UTF-32 paths and report token and color spans in input code units.
-5. Run the existing cases for missing postfixes, nullable openers and mixed-encoding serialization. In `<VlppRegex repo>/Test/Source/TestColorizerExtended.cpp`, verify lookahead replay, split openers and postfixes, restored snapshots, and completion through `Pass`. The callback should see the whole token once and may extend into the next input. Previously reported buffers keep their original spans.
-
-   With the shared definitions, parse `/*x` as complete input. Expect an unrecognized `/`, punctuation `*`, and identifier `x`. Colorize the same prefix, then an empty buffer, then `*/7`. The first call colors three comment units provisionally. The empty call emits no spans. With a callback that records tokens, the last call supplies the complete comment `/*x*/` exactly once and colors the two closing units at offset 0 and the number at offset 2.
-
-6. Audit explicit instantiation declarations and definitions throughout `<VlppRegex repo>/Source`. The pure and rich interpreter header/source pairs lack the heading, the replacer pairs use the plural, and the delimiter-search instantiations precede the final group in the token files. Group them under the exact `Template Instantiation` heading at file end in their declaring namespaces. Distinguish explicit specializations (`template<>`) from instantiations. Verify that `Parse`, `Walk` and `Colorize` link for all four definition and input encodings after they move to the templated lexer.
-7. After implementation, build Debug x64 and run the unit tests from `<VlppRegex repo>/Project.md`. Check that the new file ran, all selected tests passed, and the Debug log contains no leak report.
+1. Compare the fixture with the source at copy time. During the one-time tokenizer check, verify that positive-length token spans cover the decoded input contiguously through `input.Length()`. Check the opening banner as one block comment and `WString::Empty` as an identifier, `::` and an identifier. Inspect any unrecognized spans and record the observed token count. Nearly one million is a scale estimate. If a token dump helps, delete it from `<VlppRegex repo>/Test/Output` and remove its writer before committing.
+2. Outside the timed traversal, feed `/*a\r\n\r\nb*/\n//c\nx::y` to one colorizer using the empty callback. Expect line lengths `3, 0, 3, 3, 4` and terminators CRLF, CRLF, LF and LF. The final range ends just after `y`. With the extended block-comment definition, check that `GetInternalState().delimiterSearch` is active after `/*a`, stays active across the empty line and clears after `b*/`.
+3. After implementation, build and run the `UnitTest` project identified in `<VlppRegex repo>/Project.md` in both Debug x64 and Release x64. Use `<VlppRegex repo>/.github/Scripts/copilotBuild.ps1` and `<VlppRegex repo>/.github/Scripts/copilotExecute.ps1` with `-Mode UnitTest -Executable UnitTest` for the test run. Debug should pass its ordinary cases with zero benchmark executions. In the Release `<VlppRegex repo>/.github/Scripts/Execute.log`, verify the moved case prints its two original timings and each new case prints one info line of the form above with a numeric millisecond value. Check the passing test summary. Elapsed times are informational.
 
 ## REVIEW COMMENTS
+
+at the end tell me the time cost of all performance test in x64
 
 # UPDATES
 
 # TEST [CONFIRMED]
 
-- Run the existing extended lexer cases from `<VlppRegex repo>/Test/Source/TestLexerExtended.cpp` and exercise both token enumeration paths. Check the first overlapping postfix, missing and empty postfixes, nullable openers, definition order and mixed-encoding streams.
-- Exercise the walker's encoded and scalar stepping entry points, including invalid states, simultaneous raw-string searches and a copied decoder midway through a supplementary scalar. Check both closed-token overloads and upper bounds while the original decoder holds pending units.
-- Check single-buffer spans and split-buffer continuations in `<VlppRegex repo>/Test/Source/TestColorizerExtended.cpp`. Verify saved snapshots, replay after a longer opener loses, empty buffers, callbacks that extend the token and completion through Pass.
-- Link and exercise parsing, walking and coloring in each of the sixteen combinations of definition and input encoding. Audit the explicit instantiations under `<VlppRegex repo>/Source`.
-- Build Debug x64, verify the new test file runs and inspect the final test totals and Debug output for leaks.
+Run the existing Release x64 suite and check which performance measurements appear. The requested output has two original Regex::TestHead readings and one reading each for whole-file token enumeration and line coloring. The Debug x64 run should execute only ordinary tests.
 
-Before the refactor, the Debug x64 build succeeded with zero warnings and errors. The test runner reached the new lexer file and failed its walker capability assertion. Both new colorizer span cases passed on the original implementation.
+Compare the copied source bytes with the original. Verify that enumerated spans have positive lengths, cover the decoded fixture contiguously up to its end, recognize the opening block comment and split `WString::Empty` into three expected tokens. Inspect unrecognized spans and record the token count outside the timed traversal.
+
+Check line ranges and terminators on the supplied five-line sample, including the empty line and final unterminated line. Verify the colorizer retains the pending block comment through the empty line and finishes it at the closer. Build and run both full x64 configurations. Record every Release timing from the final log and check Debug for a clean test summary and zero benchmarks.
+
+Before the change, the full Release x64 run passed all 358 cases in 14 files. The only timing lines were the two original calls in `<VlppRegex repo>/Test/Source/TestRegex.cpp` at 1,901 ms and 1,744 ms.
 
 # PROPOSALS
 
-- No.1 Share the compiled lexer definition and move incremental recognition into the walker [CONFIRMED]
+- No.1 Benchmark both lexer traversals on the same C++ source [CONFIRMED]
 
-## No.1 Share the compiled lexer definition and move incremental recognition into the walker
+## No.1 Benchmark both lexer traversals on the same C++ source
 
-Let each lexer own its DFA tables and typed extensions together. Walkers and token collections borrow this definition. Dispatch on the definition encoding when formatting captures from the accepted opener. Keep the enumerator's bounded search and fallback in place.
-
-The walker will scan an opener while keeping the longest accepting checkpoint. Once the opener is decided, begin a copyable search for its formatted postfix and replay from the checkpoint. Match complete scalars against one prepared prefix table. The same bounded scan can serve the colorizer and the opt-in closure probe without changing the walker's pending decoder.
-
-The colorizer will retain its buffer-relative callbacks, saved fragments and snapshot semantics. Its walker will provide the token, reachability and postfix decisions. Document the new stepping functions, group explicit instantiations at file end, and exercise every pair of definition and input encodings.
+Use one ordered C++ lexer and one fixed source file for both measurements. Compile the lexer and prepare each traversal before starting its timer. Count successful enumerator steps. For coloring, retain the input string, store each line body as a pointer and length, and pass its original terminator to the same colorizer.
 
 ### CODE CHANGE
 
-The typed `RegexLexerDefinition<T>` in `<VlppRegex repo>/Source/Regex/RegexLexer.h` owns the compiled DFA, token IDs, reachability and extensions. Each borrowed definition refers to those tables and dispatches postfix formatting against the original definition encoding. `RegexTokenEnumerator<T>` in `<VlppRegex repo>/Source/Regex/RegexTokens.cpp` keeps its `MatchHead` and bounded delimiter search. The walker in `<VlppRegex repo>/Source/Regex/RegexLexerWalker.h` exposes `WalkDFA`, `BeginExtended`, `WalkExtended` and `WalkScalarExtended`. Its bounded opener scan and first-postfix search serve the closure probe and the colorizer. A saved search shares the prefix table and copies the scalar match position.
+`<VlppRegex repo>/Test/Source/TestPerformance.cpp` contains the original `FindRows` helper and both calls, along with two new cases. The `NDEBUG` guard covers the helpers and test registration. Both new cases read the fixture through the test resource path and assert that the read succeeded and produced a nonempty string. The project and filters register the new source. The repository generator updated the tracked Linux source inventory and makefile.
 
-The new lexer test file covers the two walking modes, rejected states, independent captures, empty postfixes and copied Unicode decoders. The extended colorizer suite exercises first-postfix spans and an empty buffer between fragments. All explicit instantiations in the source tree are grouped under the singular heading at file end.
-
-Review adds coverage for null-terminated pointer calls with a boolean flag, a nonzero postfix position during a partial UTF-8 scalar, an enumerator that outlives its token collection, and color spans for an empty formatted postfix.
-
-MSVC reported C2666 for a pointer and a boolean because the flag could also convert to the bounded overload’s integer length. A forwarding overload accepts exactly a boolean for zero-terminated pointers. Integer arguments still select the bounded overload. The encoding matrix now uses the span recorder shared with the colorizer suite.
-
-The colorizer keeps its public snapshot fields in their original order and passes the three DFA checkpoint values to the walker. The overlap test also restarts from a snapshot initialized with the original three aggregate arguments.
+The token benchmark calls `Parse` with the default callbacks and creates the enumerator before timing. It asserts the verified fixture token count after the timer stops. The coloring benchmark prepares an `Array<Pair<const wchar_t*, vint>>`, creates the colorizer with an empty span callback, then times the calls to `Colorize` and `Pass`. Its five-line boundary check runs before the measured traversal. The one-time fixture inspection used a second enumerator in memory. Its instrumentation was removed after verification.
 
 ### CONFIRMED
 
-On `@aababa!`, both stepping methods returned false for the first three body scalars and true on the fourth. Enumeration and coloring produced `@aaba`, `ba` and `!` at offsets 0, 5 and 7 with lengths 5, 2 and 1. Splitting after `@aab` gave the three expected second-buffer spans at offsets 0, 1 and 3. Restoring the snapshot reproduced them.
+The local fixture and `<GacUI repo>/Release/GacUI.cpp` were both 3,528,920 bytes with SHA-256 `cbc2982b9b9a0fe899beef61db88c4264756719601fdd15d79daf7a3cbb320a1`. The 703,318 positive-length tokens covered all 3,528,909 decoded UTF-16 code units in order, with zero gaps, overlaps or unrecognized spans. The opening banner was one block comment. The first `WString::Empty` produced the identifier `WString`, the operator `::` and the identifier `Empty`. The line index contained 85,256 physical lines.
 
-The bounded and string closure probes agreed with every comment and number expectation. The longer opener kept `abb` open. On `abb!` the walker replayed from the accepted `a` and closed on the first `b`. Searches for the two raw-string tags reached the same DFA state and closed on their own captured postfixes. Empty postfixes completed at the opener. Both stepping methods rejected all three invalid state categories.
+The five sample line bodies started at offsets 0, 5, 7, 11 and 15, with lengths 3, 0, 3, 3 and 4. Their terminators were CRLF, CRLF, LF and LF. The last body ended immediately after `y` at offset 19. The delimiter search was active after `/*a` and the empty body, and cleared at `b*/`.
 
-For `😀:😀!`, parsing and coloring produced the following spans in the input encoding. Each of the four definition encodings exercised every input row. Copying the walker and search partway through a scalar preserved the remaining steps. A separate UTF-8 case also retained a nonzero postfix match position while the decoder waited for the last unit.
+Debug x64 built with zero warnings and errors and passed 357 of 357 cases in all 14 files. The log contained zero benchmark executions and no CRT leak report. During development, an incremental Release binary stopped in the existing invalid-state test. CDB located the stop in exception handling. A clean Release rebuild passed that test. The final clean Release x64 build had zero warnings and errors and passed all 360 cases in 15 files.
 
-| Input encoding | Extended token start | Extended token length | Punctuation start | Punctuation length |
-| --- | ---: | ---: | ---: | ---: |
-| UTF-8 | 0 | 9 | 9 | 1 |
-| UTF-16 | 0 | 5 | 5 | 1 |
-| Windows wide | 0 | 5 | 5 | 1 |
-| UTF-32 | 0 | 3 | 3 | 1 |
+The final Release x64 run recorded four intervals in `<VlppRegex repo>/.github/Scripts/Execute.log`.
 
-Whole-input parsing of `/*x` produced an unrecognized slash, punctuation and an identifier. Incremental coloring reported three provisional comment units, accepted an empty buffer, then supplied `/*x*/` to the callback once. The closing buffer contained two comment units at offset 0 and the number at offset 2. Callback extension into following input, completion through `Pass`, nullable openers and mixed-encoding serialization also passed.
-
-The source audit found 127 explicit instantiation declarations and 127 definitions across 18 files. Each file has the exact final heading. The five explicit specializations remain with their implementations. The repository generator registered the new lexer suite in the Linux source inventory and makefile.
-
-An incremental link reported MSVC LNK1163 on the test object. A clean Debug x64 rebuild of `<VlppRegex repo>/Test/UnitTest/UnitTest.sln` succeeded with zero warnings and errors. All 357 cases across 14 files passed, including both extended suites. The Debug log contained no skipped files or CRT leak report.
+| Measurement | Elapsed |
+| --- | ---: |
+| Regex::TestHead, 10,000,000 iterations over six strings, first call | 1,799 ms |
+| Regex::TestHead, same inputs, second call | 1,728 ms |
+| RegexTokens, all 703,318 tokens | 16 ms |
+| RegexLexerColorizer, all 85,256 line bodies and their terminators | 16 ms |
+| **Total measured time** | **3,559 ms** |

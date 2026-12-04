@@ -201,6 +201,7 @@
     <ClCompile Include="..\..\Source\TestLexer.cpp" />
     <ClCompile Include="..\..\Source\TestLexerExtended.cpp" />
     <ClCompile Include="..\..\Source\TestParser.cpp" />
+    <ClCompile Include="..\..\Source\TestPerformance.cpp" />
     <ClCompile Include="..\..\Source\TestPure.cpp" />
     <ClCompile Include="..\..\Source\TestRegex.cpp">
       <ExcludedFromBuild Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">false</ExcludedFromBuild>

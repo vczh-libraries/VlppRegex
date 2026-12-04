@@ -27,6 +27,7 @@
 ../Source/TestLexer.cpp
 ../Source/TestLexerExtended.cpp
 ../Source/TestParser.cpp
+../Source/TestPerformance.cpp
 ../Source/TestPure.cpp
 ../Source/TestRegex.cpp
 ../Source/TestReplacer.cpp

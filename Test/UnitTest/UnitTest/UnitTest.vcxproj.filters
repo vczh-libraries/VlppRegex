@@ -45,6 +45,9 @@
     <ClCompile Include="..\..\Source\TestParser.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>
+    <ClCompile Include="..\..\Source\TestPerformance.cpp">
+      <Filter>Source Files</Filter>
+    </ClCompile>
     <ClCompile Include="..\..\Source\TestReplacer.cpp">
       <Filter>Source Files</Filter>
     </ClCompile>

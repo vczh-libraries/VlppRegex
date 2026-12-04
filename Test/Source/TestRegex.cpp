@@ -347,39 +347,4 @@ TEST_FILE
 			TEST_ASSERT(match->Captures()[0].Value() == captured);
 		});
 	});
-
-#ifdef NDEBUG
-	auto FindRows = [](WString* lines, int count, const WString& pattern)
-	{
-		Regex regex(pattern);
-		DateTime dt1 = DateTime::LocalTime();
-		for (int i = 0; i < 10000000; i++)
-		{
-			for (int j = 0; j < count; j++)
-			{
-				bool result = regex.TestHead(lines[j]);
-				TEST_ASSERT(result);
-			}
-		}
-		DateTime dt2 = DateTime::LocalTime();
-		vuint64_t ms = dt2.osMilliseconds - dt1.osMilliseconds;
-		unittest::UnitTest::PrintMessage(L"Running 10000000 times of Regex::TestHead uses: " + i64tow(ms) + L" milliseconds.", unittest::UnitTest::MessageKind::Info);
-	};
-
-	TEST_CASE(L"Test performance")
-	{
-		WString pattern = L"(\\.*A\\.*B\\.*C|\\.*A\\.*C\\.*B|\\.*B\\.*A\\.*C|\\.*B\\.*C\\.*A|\\.*C\\.*A\\.*B|\\.*C\\.*B\\.*A)";
-		WString lines[] =
-		{
-			L"XAYBZC",
-			L"XAYCZB",
-			L"XBYAZC",
-			L"XBYCZA",
-			L"XCYAZB",
-			L"XCYBZA",
-		};
-		FindRows(lines, sizeof(lines) / sizeof(*lines), pattern);
-		FindRows(lines, sizeof(lines) / sizeof(*lines), pattern);
-	});
-#endif
 }
