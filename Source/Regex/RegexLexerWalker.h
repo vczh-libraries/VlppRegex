@@ -234,16 +234,10 @@ RegexLexerWalker
 			/// }
 			/// ]]></example>
 			bool										IsClosedToken(const T* input, vint length, bool processExtendedToken = false)const;
-			/// <summary>Probe a bounded buffer using a length in encoded code units.</summary>
-			template<typename TLength> requires(std::is_integral_v<TLength> && !std::is_same_v<TLength, bool> && !std::is_same_v<TLength, vint>)
-			bool										IsClosedToken(const T* input, TLength length)const
-			{
-				return IsClosedToken(input, static_cast<vint>(length), false);
-			}
 			/// <summary>Test if the input is a closed token.</summary>
 			/// <returns>Returns true if the input text is a closed token.</returns>
 			/// <param name="processExtendedToken">When true, a winning extended opener closes on the first complete postfix.</param>
-			/// <param name="input">The input text.</param>
+			/// <param name="input">The input string. For a zero-terminated pointer, pass <c>ObjectString&lt;T&gt;::Unmanaged(pointer)</c>.</param>
 			/// <remarks>
 			/// <p>
 			/// A closed token means that,
@@ -291,8 +285,6 @@ RegexLexerWalker
 			/// }
 			/// ]]></example>
 			bool										IsClosedToken(const ObjectString<T>& input, bool processExtendedToken = false)const;
-			/// <summary>Probe a zero-terminated buffer with an explicit boolean mode. Integer lengths select the bounded overload.</summary>
-			bool										IsClosedToken(const T* input, bool processExtendedToken)const;
 		};
 
 		using RegexLexerWalker = RegexLexerWalker_<wchar_t>;

@@ -271,12 +271,6 @@ RegexLexerWalker_<T> (public)
 		{
 			return IsClosedToken(input.Buffer(), input.Length(), processExtendedToken);
 		}
-
-		template<typename T>
-		bool RegexLexerWalker_<T>::IsClosedToken(const T* input, bool processExtendedToken)const
-		{
-			return IsClosedToken(ObjectString<T>::Unmanaged(input), processExtendedToken);
-		}
 	}
 
 /***********************************************************************

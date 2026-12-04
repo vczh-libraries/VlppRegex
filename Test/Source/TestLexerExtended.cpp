@@ -187,22 +187,22 @@ TEST_FILE
 	{
 		RegexLexer lexer(Definitions());
 		auto walker = lexer.Walk();
-		auto Check = [&](const WString& text, bool dfa, bool extended)
+		auto Check = [&](const wchar_t* input, bool dfa, bool extended)
 		{
+			auto text = WString::Unmanaged(input);
 			Array<wchar_t> buffer(text.Buffer(), text.Length());
 			TEST_ASSERT(walker.IsClosedToken(text) == dfa);
 			TEST_ASSERT(walker.IsClosedToken(text, false) == dfa);
 			TEST_ASSERT(walker.IsClosedToken(text, true) == extended);
-			TEST_ASSERT(walker.IsClosedToken(text.Buffer(), false) == dfa);
-			TEST_ASSERT(walker.IsClosedToken(text.Buffer(), true) == extended);
 			TEST_ASSERT(walker.IsClosedToken(&buffer[0], buffer.Count()) == dfa);
 			TEST_ASSERT(walker.IsClosedToken(&buffer[0], static_cast<int>(buffer.Count())) == dfa);
 			TEST_ASSERT(walker.IsClosedToken(&buffer[0], buffer.Count(), false) == dfa);
 			TEST_ASSERT(walker.IsClosedToken(&buffer[0], buffer.Count(), true) == extended);
 		};
-		TEST_ASSERT(!walker.IsClosedToken(WString()));
-		TEST_ASSERT(!walker.IsClosedToken(L"", false));
-		TEST_ASSERT(!walker.IsClosedToken(L"", true));
+		auto empty = WString::Unmanaged(L"");
+		TEST_ASSERT(!walker.IsClosedToken(empty));
+		TEST_ASSERT(!walker.IsClosedToken(empty, false));
+		TEST_ASSERT(!walker.IsClosedToken(empty, true));
 		TEST_ASSERT(!walker.IsClosedToken(nullptr, 0, true));
 		Check(L"/*", true, false);
 		Check(L"/*x*", true, false);
@@ -211,8 +211,6 @@ TEST_FILE
 		Check(L"7", false, false);
 		Check(L"7!", true, true);
 		Check(L"@", true, true);
-		TEST_ASSERT(walker.IsClosedToken(L"/*x*/", true));
-		TEST_ASSERT(!walker.IsClosedToken(L"/*x*", true));
 
 		List<RegexTokenDefinition> definitions;
 		definitions.Add({ L"(?a|abbbz)", L"b" });
@@ -356,9 +354,9 @@ TEST_FILE
 		RegexLexer lexer(definitions);
 		auto walker = lexer.Walk();
 		TEST_ASSERT(walker.IsExtendedFinalState(walker.GetStartState()));
-		TEST_ASSERT(!walker.IsClosedToken(L"", true));
-		TEST_ASSERT(!walker.IsClosedToken(L":", true));
-		TEST_ASSERT(walker.IsClosedToken(L":x", true));
+		TEST_ASSERT(!walker.IsClosedToken(WString::Unmanaged(L""), true));
+		TEST_ASSERT(!walker.IsClosedToken(WString::Unmanaged(L":"), true));
+		TEST_ASSERT(walker.IsClosedToken(WString::Unmanaged(L":x"), true));
 		WString input = L":x!";
 		auto enumerator = Ptr(lexer.Parse(input).CreateEnumerator());
 		TEST_ASSERT(enumerator->Next());
