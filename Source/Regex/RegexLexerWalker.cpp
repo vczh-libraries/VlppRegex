@@ -57,48 +57,8 @@ DelimiterSearch
 		using namespace regex_internal;
 
 /***********************************************************************
-RegexLexerWalker_<T>
+RegexLexerWalker_<T> (ReadInput)
 ***********************************************************************/
-
-		template<typename T>
-		RegexLexerWalker_<T>::RegexLexerWalker_(const RegexLexerDefinitionRef& _definition)
-			: definition(_definition)
-		{
-		}
-
-		template<typename T>
-		RegexLexerWalker_<T>::RegexLexerWalker_(const RegexLexerWalker_<T>& walker) = default;
-
-		template<typename T>
-		vint RegexLexerWalker_<T>::GetStartState()const
-		{
-			return definition.pure->GetStartState();
-		}
-
-		template<typename T>
-		vint RegexLexerWalker_<T>::GetRelatedToken(vint state)const
-		{
-			vint finalState = state == -1 ? -1 : definition.pure->GetRelatedFinalState(state);
-			return finalState == -1 ? -1 : definition.stateTokens.Get(finalState);
-		}
-
-		template<typename T>
-		vint RegexLexerWalker_<T>::ReadScalar(const T* input, vint length, char32_t& scalar)
-		{
-#define ERROR_MESSAGE_PREFIX L"vl::regex::RegexLexerWalker_<T>::ReadScalar(const T*, vint, char32_t&)#"
-			if constexpr (std::is_same_v<T, char32_t>)
-			{
-				scalar = *input;
-				return 1;
-			}
-			else
-			{
-				vint size = encoding::UtfConversion<T>::To32(input, length, scalar);
-				CHECK_ERROR(size > 0, ERROR_MESSAGE_PREFIX L"The input must contain valid, complete UTF sequences.");
-				return size;
-			}
-#undef ERROR_MESSAGE_PREFIX
-		}
 
 		template<typename T>
 		vint RegexLexerWalker_<T>::ReadInput(T input, char32_t& scalar)const
@@ -141,6 +101,28 @@ RegexLexerWalker_<T>
 			}
 #undef ERROR_MESSAGE_PREFIX
 		}
+
+		template<typename T>
+		vint RegexLexerWalker_<T>::ReadScalar(const T* input, vint length, char32_t& scalar)
+		{
+#define ERROR_MESSAGE_PREFIX L"vl::regex::RegexLexerWalker_<T>::ReadScalar(const T*, vint, char32_t&)#"
+			if constexpr (std::is_same_v<T, char32_t>)
+			{
+				scalar = *input;
+				return 1;
+			}
+			else
+			{
+				vint size = encoding::UtfConversion<T>::To32(input, length, scalar);
+				CHECK_ERROR(size > 0, ERROR_MESSAGE_PREFIX L"The input must contain valid, complete UTF sequences.");
+				return size;
+			}
+#undef ERROR_MESSAGE_PREFIX
+		}
+
+/***********************************************************************
+RegexLexerWalker_<T> (WalkDFA)
+***********************************************************************/
 
 		template<typename T>
 		void RegexLexerWalker_<T>::WalkScalarDFA(char32_t input, vint& state, vint& token, bool& finalState, bool& previousTokenStop)const
@@ -201,6 +183,32 @@ RegexLexerWalker_<T>
 			bool previousTokenStop = false;
 			WalkDFA(input, state, token, finalState, previousTokenStop);
 			return state;
+		}
+
+/***********************************************************************
+RegexLexerWalker_<T> (public)
+***********************************************************************/
+
+		template<typename T>
+		RegexLexerWalker_<T>::RegexLexerWalker_(const RegexLexerDefinitionRef& _definition)
+			: definition(_definition)
+		{
+		}
+
+		template<typename T>
+		RegexLexerWalker_<T>::RegexLexerWalker_(const RegexLexerWalker_<T>& walker) = default;
+
+		template<typename T>
+		vint RegexLexerWalker_<T>::GetStartState()const
+		{
+			return definition.pure->GetStartState();
+		}
+
+		template<typename T>
+		vint RegexLexerWalker_<T>::GetRelatedToken(vint state)const
+		{
+			vint finalState = state == -1 ? -1 : definition.pure->GetRelatedFinalState(state);
+			return finalState == -1 ? -1 : definition.stateTokens.Get(finalState);
 		}
 
 		template<typename T>

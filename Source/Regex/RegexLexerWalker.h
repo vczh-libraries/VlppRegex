@@ -126,10 +126,9 @@ RegexLexerWalker
 			/// <summary>Return the number of buffered input units when a scalar is complete, or zero while it is incomplete.</summary>
 			vint									ReadInput(T input, char32_t& scalar)const;
 			static vint								ReadInput(T input, char32_t& scalar, T(&readingBuffer)[6], vint& readingLength);
-			void									WalkScalarDFA(char32_t input, vint& state, vint& token, bool& finalState, bool& previousTokenStop)const;
 			static vint								ReadScalar(const T* input, vint length, char32_t& scalar);
-			bool									HasExtendedTokens()const;
-			vint									GetFinalToken(vint state)const;
+			void									WalkScalarDFA(char32_t input, vint& state, vint& token, bool& finalState, bool& previousTokenStop)const;
+
 			OpenerStatus							ScanOpener(const T* input, vint length, vint previousLength, OpenerState& opener)const;
 			vint									FindPostfix(const T* input, vint length, vint state, ExtendedState& searchingState)const;
 			// Recognize one token in a nonempty, zero-terminated suffix. Return true if extendProc may process it.
@@ -148,6 +147,8 @@ RegexLexerWalker
 			/// <returns>Returns the token index if this state can only lead to the end of one kind of token. Returns -1 if not.</returns>
 			/// <param name="state">The DFA state number.</param>
 			vint										GetRelatedToken(vint state)const;
+			bool										HasExtendedTokens()const;
+			vint										GetFinalToken(vint state)const;
 			/// <summary>Step forward by one encoded code unit.</summary>
 			/// <param name="input">One encoded code unit of <typeparamref name="T"/>.</param>
 			/// <param name="state">The current state. Returns the new current state when this function returns.</param>
