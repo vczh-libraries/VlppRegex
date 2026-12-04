@@ -4,6 +4,7 @@ Licensed under https://github.com/vczh-libraries/License
 ***********************************************************************/
 
 #include "RegexLexerWalker.h"
+#include "RegexCharReader.h"
 #include "RegexPure.h"
 
 namespace vl
@@ -46,22 +47,21 @@ RegexTokens_<T>
 				vint prefixLength = 0;
 				vint firstScalarLength = 0;
 				vint available = end - reading;
-				for (vint i = 0; i < available && reading[i]; i++)
+				for (vint i = 0; i < available && reading[i];)
 				{
 					char32_t scalar;
-					if (walker.ReadInput(reading[i], scalar) == 0) continue;
-					if (firstScalarLength == 0) firstScalarLength = i + 1;
+					i += regex_internal::ReadScalar(reading + i, available - i, scalar);
+					if (firstScalarLength == 0) firstScalarLength = i;
 					vint next = pure->Transit(scalar, state);
 					if (next == -1) break;
 					state = next;
-					prefixLength = i + 1;
+					prefixLength = i;
 					if (pure->IsFinalState(state))
 					{
 						lastFinalState = state;
 						result.length = prefixLength;
 					}
 				}
-				CHECK_ERROR(walker.readingLength == 0, ERROR_MESSAGE_PREFIX L"The input must contain complete UTF sequences.");
 
 				if (lastFinalState != -1)
 				{

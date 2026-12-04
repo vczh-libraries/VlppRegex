@@ -12,6 +12,25 @@ namespace vl
 {
 	namespace regex_internal
 	{
+		// Read one scalar from a nonempty bounded range and return its width in source units.
+		template<typename T>
+		vint ReadScalar(const T* input, vint length, char32_t& scalar)
+		{
+#define ERROR_MESSAGE_PREFIX L"vl::regex_internal::ReadScalar(const T*, vint, char32_t&)#"
+			scalar = static_cast<char32_t>(*input);
+			if constexpr (!std::is_same_v<T, char32_t>)
+			{
+				if (scalar >= 0x80)
+				{
+					vint size = encoding::UtfConversion<T>::To32(input, length, scalar);
+					CHECK_ERROR(size > 0, ERROR_MESSAGE_PREFIX L"The input must contain valid, complete UTF sequences.");
+					return size;
+				}
+			}
+			return 1;
+#undef ERROR_MESSAGE_PREFIX
+		}
+
 		template<typename T>
 		struct CharReader
 		{

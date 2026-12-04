@@ -4,6 +4,7 @@ Licensed under https://github.com/vczh-libraries/License
 ***********************************************************************/
 
 #include "RegexLexerColorizer.h"
+#include "RegexCharReader.h"
 #include "RegexPure.h"
 
 namespace vl
@@ -305,21 +306,20 @@ Incremental recognition of extended tokens
 						if (pure->IsFinalState(state.currentState))
 							state.lastFinalState = state.currentState;
 					}
-					for (vint i = start; i < length; i++)
+					for (vint i = start; i < length;)
 					{
 						char32_t scalar;
-						if (walker.ReadInput(input[i], scalar) == 0) continue;
+						i += regex_internal::ReadScalar(input + i, length - i, scalar);
 						if (state.firstScalarLength == 0)
-							state.firstScalarLength = i + 1 - start;
+							state.firstScalarLength = i - start;
 						state.currentState = pure->Transit(scalar, state.currentState);
 						if (state.currentState == -1) break;
 						if (pure->IsFinalState(state.currentState))
 						{
 							state.lastFinalState = state.currentState;
-							state.lastFinalLength = previous + (i + 1 - start);
+							state.lastFinalLength = previous + (i - start);
 						}
 					}
-					CHECK_ERROR(walker.readingLength == 0, ERROR_MESSAGE_PREFIX L"The input must contain complete UTF sequences.");
 					bool complete = pure->IsDeadState(state.currentState);
 					if (!complete && (state.lastFinalState != state.currentState || definition.canReachExtension[state.currentState]))
 					{
