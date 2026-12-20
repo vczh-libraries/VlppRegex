@@ -466,7 +466,7 @@ TEST_FILE
 			AssertTokens(lexer, L"/*/", { {-1, L"/"}, {Punctuation, L"*"}, {Punctuation, L"/"} });
 		});
 
-		TEST_CASE(L"Lookahead retains callback edits for clones and discard predicates")
+		TEST_CASE(L"Lookahead retains callback edits for copied cursors and discard predicates")
 		{
 			WString input = L"??\n/*x*/!7";
 			struct Context
@@ -490,13 +490,15 @@ TEST_FILE
 				token.completeToken = false;
 			};
 
-			auto enumerator = Ptr(lexer.Parse(input, proc, 42).CreateEnumerator());
+			auto enumerator = Ptr(lexer.Parse(input, proc, 42).CreateCursor());
 			TEST_ASSERT(enumerator->Next() && context.comments == 1);
 			const auto& error = enumerator->Current();
 			TEST_ASSERT(error.token == -1 && error.length == 3 && error.reading == input.Buffer());
 			TEST_ASSERT(error.rowEnd == 0 && error.columnEnd == 2);
-			auto clone = Ptr(enumerator->Clone());
-			for (auto reader : { enumerator.Obj(), clone.Obj() })
+			auto copy = Ptr(enumerator->Copy());
+			TEST_ASSERT(copy->Index() == 0 && copy->Current() == error);
+			TEST_ASSERT(copy->Current().rowEnd == 0 && copy->Current().columnEnd == 2);
+			for (auto reader : { enumerator.Obj(), copy.Obj() })
 			{
 				TEST_ASSERT(reader->Next() && reader->Index() == 1);
 				const auto& comment = reader->Current();
@@ -504,7 +506,9 @@ TEST_FILE
 				TEST_ASSERT(comment.start == 3 && comment.length == 6 && comment.reading == input.Buffer() + 3);
 				TEST_ASSERT(comment.rowStart == 1 && comment.columnStart == 0 && comment.rowEnd == 1 && comment.columnEnd == 5);
 				TEST_ASSERT(reader->Next() && reader->Current().token == Number && reader->Current().start == 9);
-				TEST_ASSERT(!reader->Next());
+				TEST_ASSERT(reader->Index() == 2 && reader->Current().rowStart == 1 && reader->Current().columnStart == 6);
+				TEST_ASSERT(!reader->Next() && !reader->Next());
+				TEST_ASSERT(context.comments == 1);
 			}
 			TEST_ASSERT(context.comments == 1);
 
